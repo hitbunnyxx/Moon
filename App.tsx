@@ -1,8 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -22,6 +23,7 @@ type RootTabParamList = {
 };
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
+const HANDOFF_COMPLETE_KEY = 'moon.handoffs.dyson-filter.complete';
 
 const screens: Record<'Journal' | 'Moon', { eyebrow: string; title: string; body: string }> = {
   Journal: {
@@ -37,8 +39,25 @@ const screens: Record<'Journal' | 'Moon', { eyebrow: string; title: string; body
 };
 
 function DaysScreen() {
-  const [isComplete, setIsComplete] = useState(false);
+  const [isComplete, setIsComplete] = useState<boolean | null>(null);
   const [reminderStatus, setReminderStatus] = useState<'idle' | 'scheduled'>('idle');
+
+  useEffect(() => {
+    AsyncStorage.getItem(HANDOFF_COMPLETE_KEY)
+      .then((value) => setIsComplete(value === 'true'))
+      .catch(() => setIsComplete(false));
+  }, []);
+
+  async function completeHandoff() {
+    setIsComplete(true);
+
+    try {
+      await AsyncStorage.setItem(HANDOFF_COMPLETE_KEY, 'true');
+    } catch {
+      setIsComplete(false);
+      Alert.alert('Could not save', 'Please try completing this handoff again.');
+    }
+  }
 
   async function scheduleReminder() {
     if (Platform.OS === 'android') {
@@ -79,7 +98,11 @@ function DaysScreen() {
       <Text style={styles.eyebrow}>TODAY</Text>
       <Text style={styles.title}>Days</Text>
 
-      {isComplete ? (
+      {isComplete === null ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyBody}>Loading today…</Text>
+        </View>
+      ) : isComplete ? (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>Nothing waiting.</Text>
           <Text style={styles.emptyBody}>Today is clear.</Text>
@@ -105,7 +128,7 @@ function DaysScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            onPress={() => setIsComplete(true)}
+            onPress={completeHandoff}
             style={({ pressed }) => [styles.completeButton, pressed && styles.completeButtonPressed]}
           >
             <Text style={styles.completeButtonText}>Complete</Text>

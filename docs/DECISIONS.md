@@ -23,3 +23,9 @@
 **Decision:** Build in small, real-device-verifiable increments and checkpoint known-good states.
 
 **Why:** Small diffs protect working behavior and keep product intent aligned with the repository.
+
+## ADR-005 — Local-first prototype state
+
+**Decision:** Persist the first handoff's completion on-device before introducing a remote database.
+
+**Why:** The smallest useful lifecycle can be validated without committing the product to a sync model prematurely.

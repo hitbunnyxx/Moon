@@ -18,4 +18,4 @@
 
 ## Implemented now
 
-A single Expo TypeScript app with React Navigation bottom tabs and an Expo development client for Android testing without Expo Go. All three screens are static local placeholders. There is no network, database, model, notification, or push integration.
+A single Expo TypeScript app with React Navigation bottom tabs and an Expo development client for Android testing without Expo Go. Days has one local handoff, local completion persistence, and a local-notification test. There is no network, database, model, or remote-push integration.
