@@ -1,7 +1,8 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 type RootTabParamList = {
@@ -12,12 +13,7 @@ type RootTabParamList = {
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 
-const screens: Record<keyof RootTabParamList, { eyebrow: string; title: string; body: string }> = {
-  Days: {
-    eyebrow: 'TODAY',
-    title: 'Days',
-    body: 'Your handoffs will return here when their time comes.',
-  },
+const screens: Record<'Journal' | 'Moon', { eyebrow: string; title: string; body: string }> = {
   Journal: {
     eyebrow: 'YOUR LIFE, OVER TIME',
     title: 'Journal',
@@ -30,7 +26,39 @@ const screens: Record<keyof RootTabParamList, { eyebrow: string; title: string; 
   },
 };
 
-function Screen({ name }: { name: keyof RootTabParamList }) {
+function DaysScreen() {
+  const [isComplete, setIsComplete] = useState(false);
+
+  return (
+    <View style={styles.screen}>
+      <Text style={styles.moonmark}>☾</Text>
+      <Text style={styles.eyebrow}>TODAY</Text>
+      <Text style={styles.title}>Days</Text>
+
+      {isComplete ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyTitle}>Nothing waiting.</Text>
+          <Text style={styles.emptyBody}>Today is clear.</Text>
+        </View>
+      ) : (
+        <View style={styles.handoffCard}>
+          <Text style={styles.handoffLabel}>HANDOFF</Text>
+          <Text style={styles.handoffTitle}>戴森滤芯</Text>
+          <Text style={styles.handoffBody}>水洗后完全晾干再装回。</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setIsComplete(true)}
+            style={({ pressed }) => [styles.completeButton, pressed && styles.completeButtonPressed]}
+          >
+            <Text style={styles.completeButtonText}>Complete</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function PlaceholderScreen({ name }: { name: 'Journal' | 'Moon' }) {
   const content = screens[name];
 
   return (
@@ -57,9 +85,9 @@ export default function App() {
             tabBarStyle: styles.tabBar,
           }}
         >
-          <Tab.Screen name="Days">{() => <Screen name="Days" />}</Tab.Screen>
-          <Tab.Screen name="Journal">{() => <Screen name="Journal" />}</Tab.Screen>
-          <Tab.Screen name="Moon">{() => <Screen name="Moon" />}</Tab.Screen>
+          <Tab.Screen name="Days" component={DaysScreen} />
+          <Tab.Screen name="Journal">{() => <PlaceholderScreen name="Journal" />}</Tab.Screen>
+          <Tab.Screen name="Moon">{() => <PlaceholderScreen name="Moon" />}</Tab.Screen>
         </Tab.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>
@@ -97,6 +125,65 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     marginTop: 14,
     maxWidth: 310,
+  },
+  handoffCard: {
+    backgroundColor: '#fffdf8',
+    borderColor: '#e8e2d9',
+    borderRadius: 20,
+    borderWidth: 1,
+    marginTop: 32,
+    padding: 22,
+  },
+  handoffLabel: {
+    color: '#8f7ab8',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.6,
+  },
+  handoffTitle: {
+    color: '#27223a',
+    fontSize: 22,
+    fontWeight: '600',
+    marginTop: 10,
+  },
+  handoffBody: {
+    color: '#6f687a',
+    fontSize: 15,
+    lineHeight: 23,
+    marginTop: 8,
+  },
+  completeButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#27223a',
+    borderRadius: 999,
+    marginTop: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+  },
+  completeButtonPressed: {
+    opacity: 0.72,
+  },
+  completeButtonText: {
+    color: '#fffdf8',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  emptyState: {
+    borderTopColor: '#dcd5ca',
+    borderTopWidth: 1,
+    marginTop: 32,
+    paddingTop: 24,
+  },
+  emptyTitle: {
+    color: '#27223a',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  emptyBody: {
+    color: '#9892a5',
+    fontSize: 15,
+    marginTop: 6,
   },
   tabBar: {
     backgroundColor: '#fffdf8',
