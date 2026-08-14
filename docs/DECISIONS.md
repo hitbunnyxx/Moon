@@ -29,3 +29,9 @@
 **Decision:** Persist the first handoff's completion on-device before introducing a remote database.
 
 **Why:** The smallest useful lifecycle can be validated without committing the product to a sync model prematurely.
+
+## ADR-006 — Warm paper-journal visual language
+
+**Decision:** Moon uses warm fiber paper, torn white cards, hand-drawn black details, translucent tape, botanical scraps, low-saturation sticker colors, and a restrained deep-red active state. Navigation floats as a rounded paper strip.
+
+**Why:** The reference-led tactile style makes a handoff feel like a page kept in a personal life journal, rather than a generic task or chat interface.

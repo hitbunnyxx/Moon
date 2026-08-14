@@ -18,4 +18,4 @@ Moon is a quiet, selective life-context system: past-you leaves context that Moo
 
 ## Current scope
 
-The first milestone is only an Android app shell with working Days / Journal / Moon navigation. No persistence, AI, notifications, or production content exists yet.
+The first milestone is a local Android handoff loop: write a note in Moon, receive it in Days, optionally schedule a local reminder, and complete it. The visual language is tactile collage and paper craft. AI, accounts, sync, and production content do not exist yet.
