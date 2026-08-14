@@ -1,9 +1,19 @@
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 type RootTabParamList = {
   Days: undefined;
@@ -28,6 +38,40 @@ const screens: Record<'Journal' | 'Moon', { eyebrow: string; title: string; body
 
 function DaysScreen() {
   const [isComplete, setIsComplete] = useState(false);
+  const [reminderStatus, setReminderStatus] = useState<'idle' | 'scheduled'>('idle');
+
+  async function scheduleReminder() {
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('handoffs', {
+        name: 'Handoff reminders',
+        importance: Notifications.AndroidImportance.HIGH,
+      });
+    }
+
+    const currentPermissions = await Notifications.getPermissionsAsync();
+    const permissions = currentPermissions.granted
+      ? currentPermissions
+      : await Notifications.requestPermissionsAsync();
+
+    if (!permissions.granted) {
+      Alert.alert('Notifications are off', 'Allow notifications in Settings to test this reminder.');
+      return;
+    }
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: '戴森滤芯',
+        body: '水洗后完全晾干再装回。',
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: 10,
+        channelId: 'handoffs',
+      },
+    });
+
+    setReminderStatus('scheduled');
+  }
 
   return (
     <View style={styles.screen}>
@@ -45,6 +89,20 @@ function DaysScreen() {
           <Text style={styles.handoffLabel}>HANDOFF</Text>
           <Text style={styles.handoffTitle}>戴森滤芯</Text>
           <Text style={styles.handoffBody}>水洗后完全晾干再装回。</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={reminderStatus === 'scheduled'}
+            onPress={scheduleReminder}
+            style={({ pressed }) => [
+              styles.reminderButton,
+              pressed && styles.reminderButtonPressed,
+              reminderStatus === 'scheduled' && styles.reminderButtonScheduled,
+            ]}
+          >
+            <Text style={styles.reminderButtonText}>
+              {reminderStatus === 'scheduled' ? 'Reminder set · 10 sec' : 'Remind me in 10 seconds'}
+            </Text>
+          </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={() => setIsComplete(true)}
@@ -152,12 +210,33 @@ const styles = StyleSheet.create({
     lineHeight: 23,
     marginTop: 8,
   },
+  reminderButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    borderColor: '#8f7ab8',
+    borderRadius: 999,
+    borderWidth: 1,
+    marginTop: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+  },
+  reminderButtonPressed: {
+    opacity: 0.64,
+  },
+  reminderButtonScheduled: {
+    borderColor: '#c8bfd9',
+  },
+  reminderButtonText: {
+    color: '#6d598f',
+    fontSize: 14,
+    fontWeight: '600',
+  },
   completeButton: {
     alignItems: 'center',
     alignSelf: 'flex-start',
     backgroundColor: '#27223a',
     borderRadius: 999,
-    marginTop: 20,
+    marginTop: 12,
     paddingHorizontal: 18,
     paddingVertical: 11,
   },
