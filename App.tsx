@@ -258,9 +258,99 @@ function JournalScreen() {
   );
 }
 
+function MoonAvatar() {
+  return (
+    <View style={styles.moonAvatar}>
+      <Image resizeMode="contain" source={require('./assets/moon-tab.png')} style={styles.moonAvatarIcon} />
+    </View>
+  );
+}
+
+function MoonComposer({ isKeyboardVisible, message, onChangeMessage, onSend }: { isKeyboardVisible: boolean; message: string; onChangeMessage: (value: string) => void; onSend: () => void }) {
+  return (
+    <View style={[styles.moonComposer, isKeyboardVisible && styles.moonComposerKeyboard]}>
+      <MaterialCommunityIcons color="#8B867F" name="paperclip" size={22} />
+      <TextInput
+        accessibilityLabel="和 Moon 聊聊"
+        maxLength={240}
+        onChangeText={onChangeMessage}
+        onSubmitEditing={onSend}
+        placeholder="和 Moon 聊聊…"
+        placeholderTextColor="#AAA49C"
+        returnKeyType="send"
+        style={styles.moonComposerInput}
+        value={message}
+      />
+      <Pressable accessibilityLabel="发送" onPress={onSend} style={({ pressed }) => [styles.moonSendButton, pressed && styles.pressed]}>
+        <MaterialCommunityIcons color="#FFFFFF" name="arrow-up" size={21} />
+      </Pressable>
+    </View>
+  );
+}
+
+function MoonConversation({ isKeyboardVisible, message, onBack, onChangeMessage, onSend }: { isKeyboardVisible: boolean; message: string; onBack: () => void; onChangeMessage: (value: string) => void; onSend: () => void }) {
+  return (
+    <View style={styles.canvas}>
+      <View style={styles.conversationHeader}>
+        <Pressable accessibilityLabel="返回 Moon 首页" hitSlop={12} onPress={onBack} style={styles.conversationHeaderButton}>
+          <Image resizeMode="contain" source={require('./assets/back-icon.png')} style={styles.conversationBackIcon} />
+        </Pressable>
+        <Text style={styles.conversationTitle}>Moon</Text>
+        <View style={styles.conversationHeaderSpacer} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.conversationPage} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={styles.assistantMessageRow}>
+          <MoonAvatar />
+          <View style={styles.assistantColumn}>
+            <View style={styles.assistantBubble}>
+              <Text style={styles.chatText}>晚上好，Joann 🌙</Text>
+              <Text style={styles.chatText}>今天想聊点什么？或者需要我帮你做{`\n`}记录点什么？</Text>
+            </View>
+            <Text style={styles.assistantTime}>20:30</Text>
+          </View>
+        </View>
+
+        <View style={styles.userMessageRow}>
+          <View style={styles.userBubble}><Text style={styles.chatText}>我的生活费还剩多少钱？</Text></View>
+          <View style={styles.userMeta}><Text style={styles.userTime}>20:31</Text><Text style={styles.readCheck}>✓✓</Text></View>
+        </View>
+
+        <View style={styles.assistantMessageRow}>
+          <MoonAvatar />
+          <View style={styles.assistantColumn}>
+            <View style={styles.assistantBubble}>
+              <Text style={styles.chatText}>你本月的生活费还剩 ¥4,200。按现在的节奏，接下来可以放心使用，不过我会继续帮你留意大额支出。</Text>
+            </View>
+            <Text style={styles.assistantTime}>20:31</Text>
+          </View>
+        </View>
+
+        <View style={styles.userMessageRow}>
+          <View style={styles.userBubble}><Text style={styles.chatText}>帮我看看最近一周的网球打卡</Text></View>
+          <View style={styles.userMeta}><Text style={styles.userTime}>20:32</Text><Text style={styles.readCheck}>✓✓</Text></View>
+        </View>
+
+        <View style={styles.assistantMessageRow}>
+          <MoonAvatar />
+          <View style={styles.assistantColumn}>
+            <View style={styles.assistantBubble}>
+              <Text style={styles.chatText}>最近一周你打了 3 次网球，分别是周一、周三和周五。节奏很稳定，记得给肩膀留一天恢复时间。</Text>
+            </View>
+            <Text style={styles.assistantTime}>20:32</Text>
+          </View>
+        </View>
+      </ScrollView>
+
+      <MoonComposer isKeyboardVisible={isKeyboardVisible} message={message} onChangeMessage={onChangeMessage} onSend={onSend} />
+    </View>
+  );
+}
+
 function MoonScreen() {
   const [message, setMessage] = useState('');
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [isConversationOpen, setIsConversationOpen] = useState(false);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardVisible(true));
@@ -273,11 +363,28 @@ function MoonScreen() {
 
   function sendMessage() {
     if (!message.trim()) return;
-    Alert.alert('下一步接入对话', 'Moon 首页已经记下你的问题；对话页会在下一刀实现。');
+    setIsConversationOpen(true);
+    setMessage('');
+  }
+
+  function openPrompt(_prompt: string) {
+    setMessage('');
+    setIsConversationOpen(true);
+    Keyboard.dismiss();
   }
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.canvas}>
+      {isConversationOpen ? (
+        <MoonConversation
+          isKeyboardVisible={isKeyboardVisible}
+          message={message}
+          onBack={() => setIsConversationOpen(false)}
+          onChangeMessage={setMessage}
+          onSend={sendMessage}
+        />
+      ) : (
+        <>
       <ScrollView contentContainerStyle={styles.moonPage} keyboardShouldPersistTaps="handled" style={styles.canvas}>
         <View style={styles.moonHeader}>
           <View>
@@ -313,7 +420,7 @@ function MoonScreen() {
 
         <View style={styles.moonPromptList}>
           {moonPrompts.map((prompt) => (
-            <Pressable key={prompt.title} onPress={() => setMessage(prompt.title)} style={({ pressed }) => [styles.moonPromptRow, pressed && styles.pressed]}>
+            <Pressable key={prompt.title} onPress={() => openPrompt(prompt.title)} style={({ pressed }) => [styles.moonPromptRow, pressed && styles.pressed]}>
               <View style={[styles.moonPromptIcon, { backgroundColor: prompt.tint }]}>
                 <MaterialCommunityIcons color="#28241F" name={prompt.icon} size={24} />
               </View>
@@ -328,23 +435,9 @@ function MoonScreen() {
         <Image resizeMode="contain" source={require('./assets/dried-flower.png')} style={styles.moonCornerFlower} />
       </ScrollView>
 
-      <View style={[styles.moonComposer, isKeyboardVisible && styles.moonComposerKeyboard]}>
-        <MaterialCommunityIcons color="#8B867F" name="paperclip" size={22} />
-        <TextInput
-          accessibilityLabel="和 Moon 聊聊"
-          maxLength={240}
-          onChangeText={setMessage}
-          onSubmitEditing={sendMessage}
-          placeholder="和 Moon 聊聊…"
-          placeholderTextColor="#AAA49C"
-          returnKeyType="send"
-          style={styles.moonComposerInput}
-          value={message}
-        />
-        <Pressable accessibilityLabel="发送" onPress={sendMessage} style={({ pressed }) => [styles.moonSendButton, pressed && styles.pressed]}>
-          <MaterialCommunityIcons color="#FFFFFF" name="arrow-up" size={21} />
-        </Pressable>
-      </View>
+      <MoonComposer isKeyboardVisible={isKeyboardVisible} message={message} onChangeMessage={setMessage} onSend={sendMessage} />
+        </>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -512,6 +605,24 @@ const styles = StyleSheet.create({
   moonPromptDetail: { color: '#858078', fontSize: 10.5, lineHeight: 15, marginTop: 4 },
   moonPromptChevron: { color: '#8D877F', fontFamily: 'serif', fontSize: 26 },
   moonCornerFlower: { alignSelf: 'flex-end', width: 35, height: 82, marginRight: -4, marginTop: -14, opacity: 0.72, transform: [{ rotate: '8deg' }] },
+  conversationHeader: { height: 94, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingBottom: 10, paddingHorizontal: 18, paddingTop: 38 },
+  conversationHeaderButton: { width: 45, height: 40, alignItems: 'flex-start', justifyContent: 'center' },
+  conversationHeaderSpacer: { width: 45, height: 40 },
+  conversationBackIcon: { width: 25, height: 25, tintColor: '#515151' },
+  conversationTitle: { position: 'absolute', left: 70, right: 70, bottom: 17, color: '#292621', fontFamily: 'serif', fontSize: 20, fontWeight: '700', textAlign: 'center' },
+  conversationPage: { flexGrow: 1, paddingHorizontal: 18, paddingBottom: 154, paddingTop: 18 },
+  assistantMessageRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: 22 },
+  moonAvatar: { width: 45, height: 45, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEE7F3', marginRight: 9 },
+  moonAvatarIcon: { width: 26, height: 26, tintColor: '#4F4A44' },
+  assistantColumn: { flex: 1, alignItems: 'flex-start' },
+  assistantBubble: { maxWidth: '94%', backgroundColor: 'rgba(255,253,249,0.92)', borderColor: 'rgba(222,215,206,0.7)', borderRadius: 11, borderTopLeftRadius: 5, borderWidth: 0.6, paddingHorizontal: 17, paddingVertical: 14, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 5, elevation: 2 },
+  chatText: { color: '#29251F', fontFamily: 'serif', fontSize: 14, lineHeight: 23 },
+  assistantTime: { alignSelf: 'flex-end', color: '#C3BDB5', fontSize: 9, marginRight: 3, marginTop: 5 },
+  userMessageRow: { alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth: '84%', marginBottom: 22 },
+  userBubble: { backgroundColor: '#F2E5D4', borderRadius: 13, borderBottomRightRadius: 4, paddingHorizontal: 17, paddingVertical: 12 },
+  userMeta: { flexDirection: 'row', alignItems: 'center', marginTop: 4, marginRight: 3 },
+  userTime: { color: '#8F8981', fontSize: 9 },
+  readCheck: { color: '#B52323', fontSize: 11, fontWeight: '800', marginLeft: 5, letterSpacing: -3 },
   moonComposer: { position: 'absolute', left: 18, right: 18, bottom: 84, height: 48, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFDF9', borderColor: '#E5DFD6', borderRadius: 24, borderWidth: 1, paddingLeft: 15, paddingRight: 6, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 9, elevation: 8 },
   moonComposerKeyboard: { bottom: 12 },
   moonComposerInput: { flex: 1, color: '#2A2621', fontSize: 13, paddingHorizontal: 12, paddingVertical: 10 },
