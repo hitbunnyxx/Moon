@@ -238,22 +238,67 @@ function DaysScreen({
 
 function JournalScreen() {
   return (
-    <ScrollView contentContainerStyle={styles.page} style={styles.canvas}>
-      <PaperHeader action="cog-outline" subtitle="记录生活的各个侧面" title="记录" />
-      <View style={styles.journalTape}><Tape color="#ECAFA0" rotate="8deg" /></View>
-      {journalSections.map((section, index) => (
-        <ImageBackground imageStyle={styles.paperTexture} key={section.title} resizeMode="stretch" source={require('./assets/torn-paper.png')} style={[styles.journalCard, { transform: [{ rotate: index % 2 ? '0.2deg' : '-0.2deg' }] }]}>
-          <View style={[styles.journalIconPatch, { backgroundColor: section.tint }]}>
-            <MaterialCommunityIcons color="#24211D" name={section.icon} size={28} />
+    <ScrollView contentContainerStyle={styles.journalPage} showsVerticalScrollIndicator={false} style={styles.canvas}>
+      <View style={styles.journalHero}>
+        <View style={styles.journalTitleRow}>
+          <Text style={styles.journalPageTitle}>Journal</Text>
+          <Image resizeMode="contain" source={require('./assets/journal-tab.png')} style={styles.journalTitleIcon} />
+        </View>
+        <Text style={styles.journalSubtitle}>记录生活，沉淀值得的瞬间。</Text>
+        <View style={styles.journalUnderlineOne} /><View style={styles.journalUnderlineKink} /><View style={styles.journalUnderlineTwo} /><View style={styles.journalUnderlineTail} />
+      </View>
+
+      <View style={styles.journalMosaic}>
+        <View style={styles.journalGridRow}>
+        <View style={[styles.journalFeatureCard, styles.journalGridCard]}>
+          <View style={styles.journalCardLabelRow}><Text style={styles.journalNumber}>01</Text><Text style={styles.journalScript}>finance</Text></View>
+          <Text style={styles.journalFeatureTitle}>财务记录  →</Text>
+          <Text style={[styles.journalFeatureBody, styles.financeFeatureBody]}>· 月度快照 / 资金计划{`\n`}· 目标追踪 / 资产全景{`\n`}· 收支回顾 / 年度 KPI</Text>
+          <View style={styles.financeIllustration}><Image resizeMode="contain" source={require('./assets/finance-illustration.png')} style={styles.financeIllustrationImage} /></View>
+          <View style={[styles.cardTapeScrap, styles.financeTape]} />
+        </View>
+        <View style={[styles.journalFeatureCard, styles.journalGridCard]}>
+          <View style={styles.journalCardLabelRow}><Text style={styles.journalNumber}>02</Text><Text style={styles.journalScript}>tennis</Text></View>
+          <Text style={styles.journalFeatureTitle}>网球记录  →</Text>
+          <Text style={[styles.journalFeatureBody, styles.illustratedFeatureBody]}>打卡热力图{`\n`}场次统计{`\n`}成长轨迹</Text>
+          <View style={styles.tennisIllustration}>
+            <Image resizeMode="contain" source={require('./assets/tennis-illustration.png')} style={styles.tennisIllustrationImage} />
           </View>
-          <View style={styles.journalCopy}>
-            <Text style={styles.journalTitle}>{section.title}</Text>
-            <Text style={styles.journalDetail}>{section.detail}</Text>
-          </View>
-          <Text style={styles.chevron}>›</Text>
-        </ImageBackground>
-      ))}
-      <Text style={styles.cornerDoodle}>⌁</Text>
+          <View style={[styles.cardTapeScrap, styles.tennisTape]} />
+        </View>
+        </View>
+        <View style={styles.journalGridRow}>
+        <View style={[styles.journalFeatureCard, styles.journalGridCard]}>
+          <View style={styles.journalCardLabelRow}><Text style={styles.journalNumber}>03</Text><Text style={styles.journalScript}>gym</Text></View>
+          <Text style={styles.journalFeatureTitle}>健身记录  →</Text>
+          <Text style={[styles.journalFeatureBody, styles.illustratedFeatureBody]}>身体数据{`\n`}训练记录{`\n`}目标进度</Text>
+          <View style={styles.gymIllustration}><Image resizeMode="contain" source={require('./assets/gym-illustration.png')} style={styles.gymIllustrationImage} /></View>
+          <View style={[styles.cardTapeScrap, styles.gymTape]} />
+        </View>
+        <View style={[styles.journalFeatureCard, styles.journalGridCard]}>
+          <View style={styles.journalCardLabelRow}><Text style={styles.journalNumber}>04</Text><Text style={styles.journalScript}>medical</Text></View>
+          <Text style={styles.journalFeatureTitle}>医疗健康  →</Text>
+          <Text style={[styles.journalFeatureBody, styles.illustratedFeatureBody]}>体检复查{`\n`}医疗事件{`\n`}用药记录</Text>
+          <View style={styles.medicalIllustration}><Image resizeMode="contain" source={require('./assets/medical-illustration.png')} style={styles.medicalIllustrationImage} /></View>
+          <View style={[styles.cardTapeScrap, styles.medicalTape]} />
+        </View>
+        </View>
+      </View>
+
+      <View style={styles.journalSectionHeading}><MaterialCommunityIcons color="#24211D" name="home-outline" size={27} /><Text style={styles.journalSectionTitle}>家庭生活</Text><View style={styles.journalSectionRule} /><Text style={styles.journalSectionMore}>查看更多  ›</Text></View>
+      <View style={styles.journalRecordRow}>
+        <View style={[styles.journalRecordIcon, { backgroundColor: '#F2E8DC' }]}><MaterialCommunityIcons color="#302B25" name="dog-side" size={30} /></View>
+        <View style={styles.journalRecordCopy}><Text style={styles.journalRecordTitle}>宠物记录  ♡</Text><Text style={styles.journalRecordDetail}>葡萄 & 漆漆的成长日常</Text></View>
+        <View style={styles.journalRecordMeta}><Text style={styles.journalRecordDetail}>驱虫 / 洗澡 / 体检</Text><Text style={styles.journalRecordDetail}>下次：8月1日（外驱）</Text></View><Text style={styles.journalRecordChevron}>›</Text>
+      </View>
+      <View style={styles.journalSectionHeading}><MaterialCommunityIcons color="#24211D" name="star-outline" size={28} /><Text style={styles.journalSectionTitle}>其他记录</Text><View style={styles.journalSectionRule} /><Text style={styles.journalSectionMore}>查看更多  ›</Text></View>
+      <View style={styles.journalRecordRow}>
+        <Image resizeMode="stretch" source={require('./assets/calendar-tape.png')} style={styles.pokerTape} />
+        <View style={[styles.journalRecordIcon, { backgroundColor: '#F0E5D8' }]}><MaterialCommunityIcons color="#302B25" name="cards-spade-outline" size={32} /></View>
+        <View style={styles.journalRecordCopy}><Text style={styles.journalRecordTitle}>德州扑克  <Text style={styles.journalRecording}>记录中</Text></Text><Text style={styles.journalRecordDetail}>每场结果 · 收益统计</Text></View>
+        <View style={styles.journalRecordMeta}><Text style={styles.journalRecordDetail}>最近一场：+609 元</Text><Text style={styles.journalRecordDetail}>最近半年：+2,843 元</Text></View><Text style={styles.journalRecordChevron}>›</Text>
+      </View>
+      <Pressable style={({ pressed }) => [styles.addJournalRecord, pressed && styles.pressed]}><View style={styles.addJournalCircle}><Text style={styles.addJournalPlus}>＋</Text></View><View><Text style={styles.addJournalTitle}>添加新记录</Text><Text style={styles.addJournalDetail}>记录更多生活瞬间</Text></View></Pressable>
     </ScrollView>
   );
 }
@@ -579,6 +624,89 @@ const styles = StyleSheet.create({
   journalTitle: { color: '#1F1C18', fontSize: 17, fontWeight: '900' },
   journalDetail: { color: '#777169', fontSize: 12, lineHeight: 18, marginTop: 6 },
   cornerDoodle: { alignSelf: 'flex-end', color: '#302B25', fontFamily: 'serif', fontSize: 40, marginTop: -11, transform: [{ rotate: '-20deg' }] },
+  journalPage: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 112, paddingTop: 66 },
+  journalHero: { height: 125, marginHorizontal: 3 },
+  journalTitleRow: { flexDirection: 'row', alignItems: 'center' },
+  journalPageTitle: { color: '#171512', fontFamily: 'serif', fontSize: 33, fontWeight: '700', lineHeight: 42 },
+  journalTitleIcon: { width: 30, height: 30, tintColor: '#B83A32', marginLeft: 14, transform: [{ rotate: '8deg' }] },
+  journalSubtitle: { color: '#292621', fontFamily: 'serif', fontSize: 14, fontWeight: '600', marginTop: 9 },
+  journalUnderlineOne: { width: 56, height: 1.2, backgroundColor: '#D97266', marginLeft: 6, marginTop: 10, transform: [{ rotate: '-5deg' }] },
+  journalUnderlineKink: { width: 31, height: 1.4, backgroundColor: '#D97266', marginLeft: 59, marginTop: -3, transform: [{ rotate: '-9deg' }] },
+  journalUnderlineTwo: { width: 31, height: 1.2, backgroundColor: '#D97266', marginLeft: 101, marginTop: 0, transform: [{ rotate: '2deg' }] },
+  journalUnderlineTail: { width: 17, height: 1.4, backgroundColor: '#D97266', marginLeft: 128, marginTop: -2, transform: [{ rotate: '-4deg' }] },
+  journalActions: { position: 'absolute', right: 0, top: -3, flexDirection: 'row', gap: 8 },
+  journalActionButton: { width: 43, height: 43, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFDF9', shadowColor: '#554D44', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 7, elevation: 3 },
+  journalHeroScrap: { position: 'absolute', right: 4, top: 2, width: 116, height: 76, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '4deg' }] },
+  journalHeroFlower: { position: 'absolute', right: 13, bottom: 7, width: 28, height: 68, opacity: 0.8, transform: [{ rotate: '5deg' }] },
+  journalHeroTape: { position: 'absolute', right: 108, top: 30, width: 39, height: 24, backgroundColor: '#D97D70', opacity: 0.72, transform: [{ rotate: '33deg' }] },
+  tapeNotchTop: { position: 'absolute', left: -4, top: -1, width: 8, height: 7, backgroundColor: '#FAF7F0', transform: [{ rotate: '-30deg' }] },
+  tapeNotchBottom: { position: 'absolute', right: -4, bottom: -1, width: 8, height: 7, backgroundColor: '#FAF7F0', transform: [{ rotate: '-30deg' }] },
+  journalLabel: { position: 'absolute', right: -1, top: 66, backgroundColor: '#E4D1B7', borderColor: '#CAB495', borderWidth: 1, paddingHorizontal: 11, paddingVertical: 5, transform: [{ rotate: '-5deg' }] },
+  journalLabelText: { color: '#5A5045', fontFamily: 'serif', fontSize: 9, fontWeight: '900' },
+  journalMosaic: { height: 352, justifyContent: 'space-between', marginBottom: 30 },
+  journalGridRow: { height: 172, flexDirection: 'row', marginHorizontal: -4 },
+  journalFeatureCard: { backgroundColor: '#FFFDF8', borderColor: 'rgba(226,218,207,0.58)', borderRadius: 10, borderWidth: 0.5, padding: 16, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.09, shadowRadius: 8, elevation: 3, overflow: 'hidden' },
+  journalGridCard: { flex: 1, height: 172, marginHorizontal: 4, paddingHorizontal: 15, paddingTop: 15 },
+  financeFeature: { width: '38%', height: '100%', paddingTop: 18 },
+  journalMosaicRight: { flex: 1, gap: 8 },
+  tennisFeature: { height: 139, paddingTop: 17 },
+  journalSmallCards: { flex: 1, flexDirection: 'row', gap: 8 },
+  journalSmallCard: { flex: 1, paddingHorizontal: 11, paddingTop: 17 },
+  journalNumber: { color: '#B83A32', fontFamily: 'serif', fontSize: 18, fontWeight: '700' },
+  journalCardLabelRow: { flexDirection: 'row', alignItems: 'baseline' },
+  journalScript: { color: '#A39B92', fontFamily: 'serif', fontSize: 10, fontStyle: 'italic', fontWeight: '400', marginLeft: 5 },
+  journalFeatureTitle: { color: '#171512', fontFamily: 'serif', fontSize: 15, fontWeight: '800', marginTop: 8 },
+  journalFeatureTitleSmall: { color: '#171512', fontFamily: 'serif', fontSize: 13, fontWeight: '800', marginTop: 9 },
+  journalSmallRule: { width: 56, height: 1, backgroundColor: '#D8C6B5', marginVertical: 10 },
+  journalFeatureBody: { color: '#686159', fontFamily: 'serif', fontSize: 9.5, lineHeight: 17, marginTop: 10 },
+  financeFeatureBody: { maxWidth: '74%', fontSize: 8.5, lineHeight: 16 },
+  illustratedFeatureBody: { maxWidth: '52%' },
+  financeIllustration: { position: 'absolute', right: 7, bottom: 5, width: 68, height: 68, alignItems: 'center', justifyContent: 'center' },
+  financeIllustrationImage: { width: 36, height: 36, opacity: 0.94 },
+  journalFeatureBodySmall: { color: '#686159', fontFamily: 'serif', fontSize: 8.5, lineHeight: 16, marginTop: 11 },
+  tennisFeatureIcon: { position: 'absolute', right: 10, bottom: 12, opacity: 0.9, transform: [{ rotate: '-18deg' }] },
+  smallCardIcon: { position: 'absolute', right: 13, bottom: 11, opacity: 0.86, transform: [{ rotate: '-7deg' }] },
+  tennisIllustration: { position: 'absolute', right: 7, bottom: 5, width: 68, height: 68, alignItems: 'center', justifyContent: 'center' },
+  tennisIllustrationImage: { width: 42, height: 42, opacity: 0.94 },
+  racketHead: { position: 'absolute', right: 7, top: 0, width: 43, height: 54, borderColor: '#776C5F', borderRadius: 23, borderWidth: 2, overflow: 'hidden', transform: [{ rotate: '8deg' }] },
+  racketStringVertical: { position: 'absolute', left: 20, top: 3, width: 0.7, height: 47, backgroundColor: '#B5AA9D' },
+  racketStringHorizontal: { position: 'absolute', left: 3, top: 26, width: 36, height: 0.7, backgroundColor: '#B5AA9D' },
+  racketStringDiagonalOne: { position: 'absolute', left: 6, top: 7, width: 1, height: 45, backgroundColor: '#C5BAAD', transform: [{ rotate: '-27deg' }] },
+  racketStringDiagonalTwo: { position: 'absolute', right: 7, top: 6, width: 1, height: 45, backgroundColor: '#C5BAAD', transform: [{ rotate: '27deg' }] },
+  racketThroat: { position: 'absolute', right: 29, top: 48, width: 11, height: 18, borderLeftColor: '#776C5F', borderLeftWidth: 2, borderRightColor: '#776C5F', borderRightWidth: 2, transform: [{ rotate: '29deg' }] },
+  racketHandle: { position: 'absolute', right: 33, top: 62, width: 9, height: 23, backgroundColor: '#8B7A68', borderRadius: 2, transform: [{ rotate: '29deg' }] },
+  tennisCoin: { position: 'absolute', right: -2, bottom: 4, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFDF8', borderColor: '#CBB996', borderWidth: 1 },
+  tennisCoinMark: { color: '#A59272', fontSize: 11 },
+  gymIllustration: { position: 'absolute', right: 7, bottom: 5, width: 68, height: 68, alignItems: 'center', justifyContent: 'center' },
+  gymIllustrationImage: { width: 60, height: 60, opacity: 0.94 },
+  medicalIllustration: { position: 'absolute', right: 7, bottom: 5, width: 68, height: 68, alignItems: 'center', justifyContent: 'center' },
+  medicalIllustrationImage: { width: 42, height: 42, opacity: 0.94 },
+  cardTapeScrap: { position: 'absolute', width: 32, height: 13, opacity: 0.62 },
+  financeTape: { right: -8, top: 13, backgroundColor: '#E8D8B8', transform: [{ rotate: '8deg' }] },
+  tennisTape: { right: -7, bottom: 49, backgroundColor: '#D96E62', transform: [{ rotate: '9deg' }] },
+  gymTape: { left: -8, bottom: 13, backgroundColor: '#E2CBA8', transform: [{ rotate: '-12deg' }] },
+  medicalTape: { right: 19, top: -5, backgroundColor: '#E7D4B8', transform: [{ rotate: '-6deg' }] },
+  journalChartScrap: { position: 'absolute', right: 4, bottom: 3, width: 60, height: 55, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-evenly', backgroundColor: '#FFFDF8', borderColor: '#DED4C7', borderWidth: 0.6, paddingBottom: 9, paddingHorizontal: 4, transform: [{ rotate: '-5deg' }] },
+  chartAxis: { position: 'absolute', left: 14, right: 8, bottom: 18, height: 1, backgroundColor: '#847A6E' },
+  chartBar: { width: 12, backgroundColor: '#D97D70', opacity: 0.78 },
+  journalSectionHeading: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 5, marginBottom: 13, marginTop: 2 },
+  journalSectionTitle: { color: '#1D1A17', fontFamily: 'serif', fontSize: 17, fontWeight: '800', marginLeft: 9 },
+  journalSectionRule: { flex: 1, height: 0.7, backgroundColor: '#DDD5CB', marginHorizontal: 12 },
+  journalSectionMore: { color: '#7F7971', fontSize: 11 },
+  journalRecordRow: { minHeight: 89, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,253,249,0.58)', borderColor: 'rgba(226,218,207,0.58)', borderRadius: 11, borderWidth: 0.5, marginBottom: 27, paddingHorizontal: 13, overflow: 'visible' },
+  journalRecordIcon: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
+  journalRecordCopy: { flex: 1, paddingHorizontal: 12 },
+  journalRecordTitle: { color: '#211E1A', fontFamily: 'serif', fontSize: 14, fontWeight: '800' },
+  journalRecording: { color: '#B83A32', fontSize: 9, fontWeight: '600' },
+  journalRecordDetail: { color: '#716B63', fontSize: 9.5, lineHeight: 17, marginTop: 4 },
+  journalRecordMeta: { alignItems: 'flex-start', minWidth: 102 },
+  journalRecordChevron: { color: '#24211D', fontFamily: 'serif', fontSize: 28, marginLeft: 6 },
+  pokerTape: { position: 'absolute', right: 4, top: -9, width: 64, height: 22, opacity: 0.92, transform: [{ rotate: '9deg' }], zIndex: 2 },
+  addJournalRecord: { height: 82, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderColor: '#D8B8A8', borderRadius: 10, borderStyle: 'dashed', borderWidth: 1, gap: 15 },
+  addJournalCircle: { width: 43, height: 43, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderColor: '#D56A5E', borderWidth: 1.3 },
+  addJournalPlus: { color: '#D56A5E', fontSize: 29, fontWeight: '200', lineHeight: 33 },
+  addJournalTitle: { color: '#C74C42', fontFamily: 'serif', fontSize: 15, fontWeight: '700' },
+  addJournalDetail: { color: '#777169', fontSize: 11, marginTop: 5 },
   moonPage: { flexGrow: 1, paddingHorizontal: 22, paddingBottom: 220, paddingTop: 70 },
   moonHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 30 },
   moonTitleRow: { flexDirection: 'row', alignItems: 'center' },
