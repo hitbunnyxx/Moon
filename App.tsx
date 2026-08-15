@@ -9,6 +9,7 @@ import {
   Alert,
   Image,
   ImageBackground,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -51,6 +52,13 @@ const journalSections = [
   { icon: 'cards-playing-outline', tint: '#E4E1EF', title: '德州扑克', detail: '比赛记录 · 牌局 · 结果' },
 ] as const;
 
+const moonPrompts = [
+  { icon: 'briefcase-outline', tint: '#D8E0D3', title: '我的生活费还剩多少钱？', detail: '更新生活费余额，帮我看节奏' },
+  { icon: 'tennis-ball', tint: '#E3EBED', title: '本周网球打了几次？', detail: '查看打卡记录和热力图' },
+  { icon: 'heart-pulse', tint: '#F0DAD6', title: '我有哪些体检或复查需要安排？', detail: '查看医疗计划和提醒' },
+  { icon: 'dog', tint: '#EEE2D2', title: '葡萄和漆漆下次驱虫是什么时候？', detail: '查看宠物护理计划' },
+] as const;
+
 function PaperHeader({ title, subtitle, accent, action }: { title: string; subtitle: string; accent?: string; action: 'bell-outline' | 'cog-outline' | 'moon-waning-crescent' }) {
   return (
     <View style={styles.header}>
@@ -75,6 +83,18 @@ function Tape({ color = '#E8C991', rotate = '-5deg' }: { color?: string; rotate?
 
 function CalendarTape() {
   return <Image resizeMode="stretch" source={require('./assets/calendar-tape.png')} style={styles.calendarTape} />;
+}
+
+function DaysTabIcon({ color }: { color: string }) {
+  return <Image resizeMode="contain" source={require('./assets/days-tab.png')} style={[styles.customTabImage, { tintColor: color }]} />;
+}
+
+function JournalTabIcon({ color }: { color: string }) {
+  return <Image resizeMode="contain" source={require('./assets/journal-tab.png')} style={[styles.customTabImage, { tintColor: color }]} />;
+}
+
+function MoonTabIcon({ color }: { color: string }) {
+  return <Image resizeMode="contain" source={require('./assets/moon-tab.png')} style={[styles.customTabImage, { tintColor: color }]} />;
 }
 
 function CalendarPaper() {
@@ -238,74 +258,93 @@ function JournalScreen() {
   );
 }
 
-function MoonScreen({ onCreate }: { onCreate: (handoff: Handoff) => Promise<void> }) {
-  const [title, setTitle] = useState('');
-  const [note, setNote] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
+function MoonScreen() {
+  const [message, setMessage] = useState('');
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
-  async function saveHandoff() {
-    const cleanTitle = title.trim();
-    const cleanNote = note.trim();
-    if (!cleanTitle || !cleanNote) {
-      Alert.alert('请写完整', '加上标题，以及未来的你需要知道的内容。');
-      return;
-    }
-    setIsSaving(true);
-    try {
-      await onCreate({ title: cleanTitle, note: cleanNote, createdAt: new Date().toISOString() });
-      setTitle('');
-      setNote('');
-    } catch {
-      Alert.alert('没有保存成功', '内容还留在这里，请再试一次。');
-    } finally {
-      setIsSaving(false);
-    }
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardVisible(true));
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => setIsKeyboardVisible(false));
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, []);
+
+  function sendMessage() {
+    if (!message.trim()) return;
+    Alert.alert('下一步接入对话', 'Moon 首页已经记下你的问题；对话页会在下一刀实现。');
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.canvas}>
-      <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-        <PaperHeader action="moon-waning-crescent" subtitle="把此刻，交给未来的自己" title="月亮" />
-        <View style={styles.moonIntroPaper}>
-          <Tape color="#D9C08D" rotate="-7deg" />
-          <Text style={styles.moonIntroMark}>“</Text>
-          <Text style={styles.moonIntro}>有什么事情，之后的你需要知道？</Text>
-          <Text style={styles.moonIntroDoodle}>〰  ✦</Text>
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.canvas}>
+      <ScrollView contentContainerStyle={styles.moonPage} keyboardShouldPersistTaps="handled" style={styles.canvas}>
+        <View style={styles.moonHeader}>
+          <View>
+            <View style={styles.moonTitleRow}>
+              <Text style={styles.moonTitle}>Moon</Text>
+              <MaterialCommunityIcons color="#B8A78E" name="moon-waning-crescent" size={32} style={styles.moonTitleIcon} />
+            </View>
+            <Text style={styles.moonSubtitle}>你的专属生活管家，了解一切，守护边界。</Text>
+          </View>
+          <View style={styles.moonCalendarButton}>
+            <MaterialCommunityIcons color="#292621" name="calendar-month-outline" size={25} />
+            <View style={styles.moonCalendarDot} />
+          </View>
         </View>
 
-        <ImageBackground imageStyle={styles.paperTexture} resizeMode="stretch" source={require('./assets/torn-paper.png')} style={styles.formPaper}>
-          <Text style={styles.formLabel}>便签标题</Text>
-          <TextInput
-            accessibilityLabel="Handoff title"
-            maxLength={60}
-            onChangeText={setTitle}
-            placeholder="例如：戴森滤芯"
-            placeholderTextColor="#9A958D"
-            style={styles.formTitleInput}
-            value={title}
-          />
-          <View style={styles.formRule} />
-          <Text style={styles.formLabel}>留给未来的细节</Text>
-          <TextInput
-            accessibilityLabel="Handoff note"
-            maxLength={240}
-            multiline
-            onChangeText={setNote}
-            placeholder="到时候，什么信息最重要？"
-            placeholderTextColor="#9A958D"
-            style={styles.formNoteInput}
-            textAlignVertical="top"
-            value={note}
-          />
-          <Text style={styles.formDoodle}>⌁</Text>
-        </ImageBackground>
+        <View style={styles.moonGreetingStack}>
+          <ImageBackground imageStyle={styles.paperTexture} resizeMode="stretch" source={require('./assets/torn-paper.png')} style={styles.moonGreetingBackOne} />
+          <ImageBackground imageStyle={styles.paperTexture} resizeMode="stretch" source={require('./assets/torn-paper.png')} style={styles.moonGreetingBackTwo} />
+          <ImageBackground imageStyle={styles.paperTexture} resizeMode="stretch" source={require('./assets/torn-paper.png')} style={styles.moonGreetingPaper}>
+            <CalendarTape />
+            <Text style={styles.moonGreetingLead}>晚上好，Joann 🌙</Text>
+            <Text style={styles.moonGreetingText}>今天过得怎么样？</Text>
+            <Text style={styles.moonGreetingText}>想和我聊点什么，或者记录下{`\n`}重要的瞬间吗？</Text>
+            <Image resizeMode="contain" source={require('./assets/dried-flower.png')} style={styles.moonGreetingFlower} />
+          </ImageBackground>
+        </View>
 
-        <Pressable disabled={isSaving} onPress={saveHandoff} style={({ pressed }) => [styles.saveButton, pressed && styles.pressed]}>
-          <Text style={styles.saveButtonText}>{isSaving ? '正在保存…' : '送到 Days'}</Text>
-          <Text style={styles.saveButtonIcon}>→</Text>
-        </Pressable>
-        <Text style={styles.localHint}>目前只保存在这台手机上</Text>
+        <View style={styles.moonPromptHeading}>
+          <View style={styles.moonPromptRule} />
+          <Text style={styles.moonPromptHeadingText}>你可以试着问我</Text>
+          <View style={styles.moonPromptRule} />
+        </View>
+
+        <View style={styles.moonPromptList}>
+          {moonPrompts.map((prompt) => (
+            <Pressable key={prompt.title} onPress={() => setMessage(prompt.title)} style={({ pressed }) => [styles.moonPromptRow, pressed && styles.pressed]}>
+              <View style={[styles.moonPromptIcon, { backgroundColor: prompt.tint }]}>
+                <MaterialCommunityIcons color="#28241F" name={prompt.icon} size={24} />
+              </View>
+              <View style={styles.moonPromptCopy}>
+                <Text style={styles.moonPromptTitle}>{prompt.title}</Text>
+                <Text style={styles.moonPromptDetail}>{prompt.detail}</Text>
+              </View>
+              <Text style={styles.moonPromptChevron}>›</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Image resizeMode="contain" source={require('./assets/dried-flower.png')} style={styles.moonCornerFlower} />
       </ScrollView>
+
+      <View style={[styles.moonComposer, isKeyboardVisible && styles.moonComposerKeyboard]}>
+        <MaterialCommunityIcons color="#8B867F" name="paperclip" size={22} />
+        <TextInput
+          accessibilityLabel="和 Moon 聊聊"
+          maxLength={240}
+          onChangeText={setMessage}
+          onSubmitEditing={sendMessage}
+          placeholder="和 Moon 聊聊…"
+          placeholderTextColor="#AAA49C"
+          returnKeyType="send"
+          style={styles.moonComposerInput}
+          value={message}
+        />
+        <Pressable accessibilityLabel="发送" onPress={sendMessage} style={({ pressed }) => [styles.moonSendButton, pressed && styles.pressed]}>
+          <MaterialCommunityIcons color="#FFFFFF" name="arrow-up" size={21} />
+        </Pressable>
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -359,14 +398,16 @@ export default function App() {
             headerShown: false,
             tabBarActiveTintColor: '#B52323',
             tabBarInactiveTintColor: '#66615A',
-            tabBarIcon: ({ color }) => (
-              <MaterialCommunityIcons
-                color={color}
-                name={route.name === 'Days' ? 'calendar-month-outline' : route.name === 'Journal' ? 'notebook-outline' : 'moon-waning-crescent'}
-                size={25}
-              />
+            tabBarIcon: ({ color, focused }) => (
+              <View style={styles.tabIconWrap}>
+                {route.name === 'Days' ? <DaysTabIcon color={color} /> : null}
+                {route.name === 'Journal' ? <JournalTabIcon color={color} /> : null}
+                {route.name === 'Moon' ? <MoonTabIcon color={color} /> : null}
+                {focused ? <View style={styles.tabActiveDot} /> : null}
+              </View>
             ),
-            tabBarLabelStyle: styles.tabLabel,
+            tabBarButton: ({ ref: _ref, ...props }) => <Pressable {...props} android_ripple={{ color: 'transparent' }} />,
+            tabBarShowLabel: false,
             tabBarStyle: styles.tabBar,
             tabBarItemStyle: styles.tabItem,
           })}
@@ -377,18 +418,7 @@ export default function App() {
             )}
           </Tab.Screen>
           <Tab.Screen name="Journal" component={JournalScreen} />
-          <Tab.Screen name="Moon">
-            {({ navigation }) => (
-              <MoonScreen
-                onCreate={async (newHandoff) => {
-                  await AsyncStorage.multiSet([[HANDOFF_KEY, JSON.stringify(newHandoff)], [HANDOFF_COMPLETE_KEY, 'false']]);
-                  setHandoff(newHandoff);
-                  setIsComplete(false);
-                  navigation.navigate('Days');
-                }}
-              />
-            )}
-          </Tab.Screen>
+          <Tab.Screen name="Moon" component={MoonScreen} />
         </Tab.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>
@@ -456,22 +486,40 @@ const styles = StyleSheet.create({
   journalTitle: { color: '#1F1C18', fontSize: 17, fontWeight: '900' },
   journalDetail: { color: '#777169', fontSize: 12, lineHeight: 18, marginTop: 6 },
   cornerDoodle: { alignSelf: 'flex-end', color: '#302B25', fontFamily: 'serif', fontSize: 40, marginTop: -11, transform: [{ rotate: '-20deg' }] },
-  moonIntroPaper: { backgroundColor: '#EDE3D1', marginBottom: 20, paddingHorizontal: 25, paddingBottom: 22, paddingTop: 28, transform: [{ rotate: '-0.8deg' }] },
-  moonIntroMark: { color: '#B88E55', fontFamily: 'serif', fontSize: 42, lineHeight: 35 },
-  moonIntro: { color: '#2D2924', fontFamily: 'serif', fontSize: 21, lineHeight: 31 },
-  moonIntroDoodle: { alignSelf: 'flex-end', color: '#A67666', fontSize: 15, letterSpacing: 3, marginTop: 12 },
-  formPaper: { minHeight: 380, paddingHorizontal: 36, paddingBottom: 38, paddingTop: 39, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 4, elevation: 3, transform: [{ rotate: '0.4deg' }] },
-  formLabel: { color: '#5F574C', fontSize: 12, fontWeight: '900', letterSpacing: 1.1, marginBottom: 6 },
-  formTitleInput: { color: '#211E1A', fontFamily: 'serif', fontSize: 23, lineHeight: 33, paddingHorizontal: 0, paddingVertical: 9 },
-  formRule: { height: 1, backgroundColor: '#D8D0C5', marginBottom: 22 },
-  formNoteInput: { color: '#3D3832', fontSize: 16, lineHeight: 25, minHeight: 145, paddingHorizontal: 0, paddingTop: 9 },
-  formDoodle: { position: 'absolute', right: 19, bottom: 13, color: '#B38A61', fontFamily: 'serif', fontSize: 28, transform: [{ rotate: '-20deg' }] },
-  saveButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#E7C48B', borderRadius: 5, marginHorizontal: 8, marginTop: 19, paddingHorizontal: 20, paddingVertical: 15, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 3, elevation: 2 },
-  saveButtonText: { color: '#25211C', fontSize: 15, fontWeight: '900' },
-  saveButtonIcon: { color: '#25211C', fontSize: 21 },
-  localHint: { color: '#8C857A', fontSize: 11, marginTop: 11, textAlign: 'center' },
+  moonPage: { flexGrow: 1, paddingHorizontal: 22, paddingBottom: 220, paddingTop: 70 },
+  moonHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 30 },
+  moonTitleRow: { flexDirection: 'row', alignItems: 'center' },
+  moonTitle: { color: '#171512', fontFamily: 'serif', fontSize: 34, fontWeight: '700', lineHeight: 43 },
+  moonTitleIcon: { marginLeft: 13, transform: [{ rotate: '-12deg' }] },
+  moonSubtitle: { color: '#292621', fontFamily: 'serif', fontSize: 13, fontWeight: '600', marginTop: 8 },
+  moonCalendarButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  moonCalendarDot: { position: 'absolute', right: 2, top: 3, width: 5, height: 5, borderRadius: 3, backgroundColor: '#B52323' },
+  moonGreetingStack: { height: 238, marginHorizontal: -33, marginBottom: 16 },
+  moonGreetingBackOne: { position: 'absolute', left: 22, right: 16, top: 6, height: 200, opacity: 0.66, transform: [{ rotate: '-2deg' }] },
+  moonGreetingBackTwo: { position: 'absolute', left: 15, right: 23, top: 15, height: 202, opacity: 0.72, transform: [{ rotate: '1.2deg' }] },
+  moonGreetingPaper: { position: 'absolute', left: 8, right: 8, top: 16, height: 214, paddingHorizontal: 57, paddingBottom: 30, paddingTop: 50, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.1, shadowRadius: 7, elevation: 3, transform: [{ rotate: '-0.4deg' }] },
+  moonGreetingLead: { color: '#26221D', fontFamily: 'serif', fontSize: 16, fontWeight: '700', lineHeight: 25, marginBottom: 7 },
+  moonGreetingText: { color: '#302B25', fontFamily: 'serif', fontSize: 15, lineHeight: 25, marginTop: 2 },
+  moonGreetingFlower: { position: 'absolute', right: 34, bottom: 24, width: 39, height: 92, opacity: 0.72, transform: [{ rotate: '3deg' }] },
+  moonPromptHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 17, paddingHorizontal: 53 },
+  moonPromptRule: { flex: 1, height: 1, backgroundColor: '#D8D0C6' },
+  moonPromptHeadingText: { color: '#48423A', fontFamily: 'serif', fontSize: 13, fontWeight: '700', paddingHorizontal: 14 },
+  moonPromptList: { backgroundColor: 'transparent' },
+  moonPromptRow: { minHeight: 75, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,253,248,0.32)', borderColor: 'rgba(218,210,199,0.46)', borderRadius: 5, borderWidth: 0.5, marginBottom: 4, paddingHorizontal: 15 },
+  moonPromptIcon: { width: 45, height: 45, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  moonPromptCopy: { flex: 1, paddingHorizontal: 14 },
+  moonPromptTitle: { color: '#27231F', fontFamily: 'serif', fontSize: 14, fontWeight: '700' },
+  moonPromptDetail: { color: '#858078', fontSize: 10.5, lineHeight: 15, marginTop: 4 },
+  moonPromptChevron: { color: '#8D877F', fontFamily: 'serif', fontSize: 26 },
+  moonCornerFlower: { alignSelf: 'flex-end', width: 35, height: 82, marginRight: -4, marginTop: -14, opacity: 0.72, transform: [{ rotate: '8deg' }] },
+  moonComposer: { position: 'absolute', left: 18, right: 18, bottom: 84, height: 48, flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFDF9', borderColor: '#E5DFD6', borderRadius: 24, borderWidth: 1, paddingLeft: 15, paddingRight: 6, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 9, elevation: 8 },
+  moonComposerKeyboard: { bottom: 12 },
+  moonComposerInput: { flex: 1, color: '#2A2621', fontSize: 13, paddingHorizontal: 12, paddingVertical: 10 },
+  moonSendButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#B52323' },
   pressed: { opacity: 0.68 },
-  tabBar: { position: 'absolute', left: '8%', width: '84%', bottom: 16, backgroundColor: '#FFFDF8', borderTopColor: 'transparent', borderRadius: 38, height: 74, paddingBottom: 8, paddingTop: 7, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.14, shadowRadius: 14, elevation: 10 },
-  tabItem: { marginHorizontal: 5 },
-  tabLabel: { fontSize: 11, fontWeight: '800' },
+  tabBar: { position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', height: 72, backgroundColor: '#FFFDF9', borderTopColor: '#E3DDD3', borderTopWidth: 0.5, paddingBottom: 8, paddingTop: 8, shadowColor: '#4A433B', shadowOffset: { width: 0, height: -2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 8 },
+  tabItem: { marginHorizontal: 0 },
+  tabIconWrap: { width: 56, height: 42, alignItems: 'center', justifyContent: 'center' },
+  tabActiveDot: { position: 'absolute', bottom: -1, width: 4, height: 4, borderRadius: 2, backgroundColor: '#B52323' },
+  customTabImage: { width: 27, height: 27 },
 });
