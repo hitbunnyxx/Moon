@@ -10,13 +10,15 @@
 - Days can schedule a local Android notification for that handoff after 10 seconds.
 - Completing the handoff is stored locally and survives an app restart.
 - Moon can create a titled local handoff and send it directly to Days.
+- Moon Chat can parse reliable Tennis entries, validate them in a deterministic action layer, persist each session, and immediately update the Tennis heatmap from same-day totals.
+- Tennis uses Supabase when configured and keeps a local cache for offline reads; without Supabase configuration it runs in explicit local-persistence mode.
 - The approved Days home-screen UI uses transparent torn-paper textures, dried botanical details, torn grid tape, and native controls.
 - The approved Moon home screen uses a layered greeting note, suggested questions, a keyboard-safe composer, and a fixed icon-only bottom navigation.
 
 ## Not included
 
-- Supabase or remote persistence.
-- DeepSeek or any other AI provider.
+- Remote Tennis persistence until the Supabase setup below is completed.
+- DeepSeek or any other AI provider. The deterministic Tennis parser is the v0.1 language layer; a future model must return the same proposal shape and never receive database credentials.
 - Remote push or deep links.
 - Final Journal page design.
 - Moon conversation view and real assistant responses.
@@ -34,6 +36,11 @@
 
 The Metro development server must be running while using this development build.
 
-## Next task
+## Tennis v0.1 setup
 
-Iterate on the Journal page design.
+1. Create a Supabase project and enable anonymous sign-ins under Authentication settings.
+2. Run `supabase/migrations/202608160001_create_tennis_sessions.sql` in the SQL editor.
+3. Copy `.env.example` to `.env.local`, then set the project URL and **publishable** key. Never use a service-role key in the app.
+4. Fully reload the development build after changing Expo environment variables.
+
+Expo exposes all `EXPO_PUBLIC_` values in the client bundle. The Supabase publishable key is designed for this; safety comes from Authentication plus the migration's row-level-security policies. A DeepSeek API key is a server secret and must only be added later to a server or Supabase Edge Function.

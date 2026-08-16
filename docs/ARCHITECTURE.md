@@ -18,4 +18,4 @@
 
 ## Implemented now
 
-A single Expo TypeScript app with React Navigation bottom tabs and an Expo development client for Android testing without Expo Go. Days has one local handoff, local completion persistence, and a local-notification test. There is no network, database, model, or remote-push integration.
+A single Expo TypeScript app with React Navigation bottom tabs and an Expo development client for Android testing without Expo Go. Tennis v0.1 follows `parser -> deterministic action validation -> repository -> Supabase/local cache -> derived heatmap`. Supabase anonymous Authentication and RLS isolate each user's rows. Same-day records stay as separate immutable session rows and are summed only when deriving statistics and heat levels. DeepSeek is not configured; when added server-side, it may only propose `{ activity, date, duration_minutes }` for the same action validator to accept or reject.

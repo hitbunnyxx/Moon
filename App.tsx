@@ -4,7 +4,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
-import { type ComponentProps, useEffect, useMemo, useState } from 'react';
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -20,6 +20,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { aggregateMinutesByDate, heatLevelForMinutes, recordTennisSession } from './src/tennis/actions';
+import { toLocalDateString } from './src/tennis/date';
+import { parseTennisMessage } from './src/tennis/parser';
+import { tennisRepository } from './src/tennis/repository';
+import type { TennisSession } from './src/tennis/types';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -236,7 +241,84 @@ function DaysScreen({
   );
 }
 
-function JournalScreen() {
+const TENNIS_HEAT_COLORS = ['#F2F0EC', '#F7DFDC', '#F3BBB5', '#E9827B', '#C83D3D'] as const;
+
+function TennisHeatmap({ sessions, year }: { sessions: TennisSession[]; year: number }) {
+  const totals = useMemo(() => aggregateMinutesByDate(sessions), [sessions]);
+  const cells = useMemo(() => Array.from({ length: 12 }, (_, month) => (
+    Array.from({ length: 31 }, (_, dayIndex) => {
+      const day = dayIndex + 1;
+      if (day > new Date(year, month + 1, 0).getDate()) return 0;
+      const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return heatLevelForMinutes(totals[date] ?? 0);
+    })
+  )), [totals, year]);
+
+  return (
+    <View style={styles.tennisHeatmapFrame}>
+      <View style={styles.tennisMonthAxis}>
+        <View style={styles.tennisAxisCorner} />
+        {cells.map((_, month) => <Text key={month} style={styles.tennisMonthLabel}>{month + 1}月</Text>)}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator style={styles.tennisHeatScroll}>
+        <View style={styles.tennisHeatmap}>
+          <View style={styles.tennisDayLabels}>
+            {Array.from({ length: 31 }, (_, day) => <Text key={day} style={styles.tennisDayLabel}>{day + 1}</Text>)}
+          </View>
+          {cells.map((row, month) => (
+            <View key={month} style={styles.tennisHeatRow}>
+              {row.map((level, day) => <View key={day} style={[styles.tennisHeatCell, { backgroundColor: TENNIS_HEAT_COLORS[level] }]} />)}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function TennisDetailScreen({ onBack, sessions }: { onBack: () => void; sessions: TennisSession[] }) {
+  const year = new Date().getFullYear();
+  const yearSessions = sessions.filter((session) => session.session_date.startsWith(`${year}-`));
+  const totalMinutes = yearSessions.reduce((sum, session) => sum + session.duration_minutes, 0);
+  const days = Object.keys(aggregateMinutesByDate(yearSessions)).length;
+  const averageMinutes = yearSessions.length ? totalMinutes / yearSessions.length : 0;
+  const formatHours = (minutes: number) => (minutes / 60).toFixed(minutes % 60 === 0 ? 0 : 1);
+  return (
+    <ScrollView contentContainerStyle={styles.tennisDetailPage} showsVerticalScrollIndicator={false} style={styles.canvas}>
+      <View style={styles.tennisDetailNav}>
+        <Pressable accessibilityLabel="返回 Journal" hitSlop={12} onPress={onBack} style={({ pressed }) => [styles.tennisBackButton, pressed && styles.pressed]}>
+          <Image resizeMode="contain" source={require('./assets/back-icon.png')} style={styles.tennisBackIcon} />
+        </Pressable>
+        <Text style={styles.tennisNavTitle}>网球</Text>
+        <View style={styles.tennisDetailActions}>
+          <MaterialCommunityIcons color="#47433E" name="calendar-month-outline" size={27} />
+        </View>
+      </View>
+
+      <View style={styles.tennisStatsCard}>
+        <View style={styles.tennisStat}><View style={styles.tennisStatValueRow}><Text style={styles.tennisStatValue}>{formatHours(totalMinutes)}</Text><Text style={styles.tennisStatUnit}>小时</Text></View><Text style={styles.tennisStatLabel}>今年累计时长</Text></View>
+        <View style={styles.tennisStatDivider} />
+        <View style={styles.tennisStat}><View style={styles.tennisStatValueRow}><Text style={styles.tennisStatValue}>{days}</Text><Text style={styles.tennisStatUnit}>天</Text></View><Text style={styles.tennisStatLabel}>打球天数</Text></View>
+        <View style={styles.tennisStatDivider} />
+        <View style={styles.tennisStat}><View style={styles.tennisStatValueRow}><Text style={styles.tennisStatValue}>{formatHours(averageMinutes)}</Text><Text style={styles.tennisStatUnit}>小时/次</Text></View><Text style={styles.tennisStatLabel}>平均时长</Text></View>
+        <Image resizeMode="stretch" source={require('./assets/calendar-tape.png')} style={styles.tennisStatsTape} />
+      </View>
+
+      <View style={styles.tennisYearRow}><Text style={styles.tennisYearArrow}>‹</Text><Text style={styles.tennisYear}>{year} 年</Text><Text style={styles.tennisYearArrow}>›</Text></View>
+      <View style={styles.tennisLegendRow}>
+        <Text style={styles.tennisLegendTitle}>打球时长（小时）</Text>
+        {TENNIS_HEAT_COLORS.map((color, index) => <View key={color} style={styles.tennisLegendItem}><View style={[styles.tennisLegendSwatch, { backgroundColor: color }]} /><Text style={styles.tennisLegendText}>{['0', '0.5-1', '1-2', '2-3', '3+'][index]}</Text></View>)}
+      </View>
+      <TennisHeatmap sessions={yearSessions} year={year} />
+      <View style={styles.tennisFooterNote}><Text style={styles.tennisFooterScript}>Keep{`\n`}the ball in play.</Text><View style={styles.tennisFooterLineOne} /><View style={styles.tennisFooterLineTwo} /></View>
+    </ScrollView>
+  );
+}
+
+function JournalScreen({ sessions }: { sessions: TennisSession[] }) {
+  const [isTennisOpen, setIsTennisOpen] = useState(false);
+  if (isTennisOpen) return <TennisDetailScreen onBack={() => setIsTennisOpen(false)} sessions={sessions} />;
+
   return (
     <ScrollView contentContainerStyle={styles.journalPage} showsVerticalScrollIndicator={false} style={styles.canvas}>
       <View style={styles.journalHero}>
@@ -257,7 +339,7 @@ function JournalScreen() {
           <View style={styles.financeIllustration}><Image resizeMode="contain" source={require('./assets/finance-illustration.png')} style={styles.financeIllustrationImage} /></View>
           <View style={[styles.cardTapeScrap, styles.financeTape]} />
         </View>
-        <View style={[styles.journalFeatureCard, styles.journalGridCard]}>
+        <Pressable accessibilityLabel="打开网球记录" onPress={() => setIsTennisOpen(true)} style={({ pressed }) => [styles.journalFeatureCard, styles.journalGridCard, pressed && styles.pressed]}>
           <View style={styles.journalCardLabelRow}><Text style={styles.journalNumber}>02</Text><Text style={styles.journalScript}>tennis</Text></View>
           <Text style={styles.journalFeatureTitle}>网球记录  →</Text>
           <Text style={[styles.journalFeatureBody, styles.illustratedFeatureBody]}>打卡热力图{`\n`}场次统计{`\n`}成长轨迹</Text>
@@ -265,7 +347,7 @@ function JournalScreen() {
             <Image resizeMode="contain" source={require('./assets/tennis-illustration.png')} style={styles.tennisIllustrationImage} />
           </View>
           <View style={[styles.cardTapeScrap, styles.tennisTape]} />
-        </View>
+        </Pressable>
         </View>
         <View style={styles.journalGridRow}>
         <View style={[styles.journalFeatureCard, styles.journalGridCard]}>
@@ -333,7 +415,16 @@ function MoonComposer({ isKeyboardVisible, message, onChangeMessage, onSend }: {
   );
 }
 
-function MoonConversation({ isKeyboardVisible, message, onBack, onChangeMessage, onSend }: { isKeyboardVisible: boolean; message: string; onBack: () => void; onChangeMessage: (value: string) => void; onSend: () => void }) {
+type ConversationMessage = { id: string; role: 'user' | 'assistant'; text: string };
+
+function MoonConversation({ conversationMessages, isKeyboardVisible, message, onBack, onChangeMessage, onSend }: { conversationMessages: ConversationMessage[]; isKeyboardVisible: boolean; message: string; onBack: () => void; onChangeMessage: (value: string) => void; onSend: () => void }) {
+  const scrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+    return () => cancelAnimationFrame(frame);
+  }, [conversationMessages, isKeyboardVisible]);
+
   return (
     <View style={styles.canvas}>
       <View style={styles.conversationHeader}>
@@ -344,7 +435,13 @@ function MoonConversation({ isKeyboardVisible, message, onBack, onChangeMessage,
         <View style={styles.conversationHeaderSpacer} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.conversationPage} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.conversationPage}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: conversationMessages.length > 0 })}
+        ref={scrollRef}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.assistantMessageRow}>
           <MoonAvatar />
           <View style={styles.assistantColumn}>
@@ -385,6 +482,20 @@ function MoonConversation({ isKeyboardVisible, message, onBack, onChangeMessage,
             <Text style={styles.assistantTime}>20:32</Text>
           </View>
         </View>
+
+        {conversationMessages.map((item) => item.role === 'user' ? (
+          <View key={item.id} style={styles.userMessageRow}>
+            <View style={styles.userBubble}><Text style={styles.chatText}>{item.text}</Text></View>
+            <View style={styles.userMeta}><Text style={styles.readCheck}>✓✓</Text></View>
+          </View>
+        ) : (
+          <View key={item.id} style={styles.assistantMessageRow}>
+            <MoonAvatar />
+            <View style={styles.assistantColumn}>
+              <View style={styles.assistantBubble}><Text style={styles.chatText}>{item.text}</Text></View>
+            </View>
+          </View>
+        ))}
       </ScrollView>
 
       <MoonComposer isKeyboardVisible={isKeyboardVisible} message={message} onChangeMessage={onChangeMessage} onSend={onSend} />
@@ -392,10 +503,12 @@ function MoonConversation({ isKeyboardVisible, message, onBack, onChangeMessage,
   );
 }
 
-function MoonScreen() {
+function MoonScreen({ onSessionRecorded }: { onSessionRecorded: (session: TennisSession) => void }) {
   const [message, setMessage] = useState('');
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [isConversationOpen, setIsConversationOpen] = useState(false);
+  const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
+  const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardVisible(true));
@@ -406,10 +519,34 @@ function MoonScreen() {
     };
   }, []);
 
-  function sendMessage() {
-    if (!message.trim()) return;
+  async function sendMessage() {
+    const text = message.trim();
+    if (!text || isSending) return;
     setIsConversationOpen(true);
     setMessage('');
+    setConversationMessages((current) => [...current, { id: `user-${Date.now()}`, role: 'user', text }]);
+    const parsed = parseTennisMessage(text);
+    if (!parsed.ok) {
+      setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: parsed.message }]);
+      return;
+    }
+    setIsSending(true);
+    try {
+      const result = await recordTennisSession(parsed.proposal, tennisRepository);
+      if (!result.ok) {
+        setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: result.message }]);
+        return;
+      }
+      onSessionRecorded(result.session);
+      const hours = result.session.duration_minutes / 60;
+      const duration = Number.isInteger(hours) ? `${hours} 小时` : `${result.session.duration_minutes} 分钟`;
+      const day = result.session.session_date === toLocalDateString(new Date()) ? '今天' : result.session.session_date;
+      setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: `记下了，${day}网球 ${duration}。` }]);
+    } catch {
+      setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: '这次没有保存成功，请检查网络后再试。' }]);
+    } finally {
+      setIsSending(false);
+    }
   }
 
   function openPrompt(_prompt: string) {
@@ -422,6 +559,7 @@ function MoonScreen() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.canvas}>
       {isConversationOpen ? (
         <MoonConversation
+          conversationMessages={conversationMessages}
           isKeyboardVisible={isKeyboardVisible}
           message={message}
           onBack={() => setIsConversationOpen(false)}
@@ -491,6 +629,7 @@ export default function App() {
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [isComplete, setIsComplete] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [tennisSessions, setTennisSessions] = useState<TennisSession[]>([]);
 
   useEffect(() => {
     Promise.all([
@@ -507,6 +646,10 @@ export default function App() {
         setIsComplete(false);
       })
       .finally(() => setIsLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    tennisRepository.load().then(setTennisSessions).catch(() => undefined);
   }, []);
 
   async function completeHandoff() {
@@ -555,8 +698,12 @@ export default function App() {
               <DaysScreen handoff={handoff} isComplete={isComplete} onComplete={completeHandoff} onWriteAnother={() => navigation.navigate('Moon')} />
             )}
           </Tab.Screen>
-          <Tab.Screen name="Journal" component={JournalScreen} />
-          <Tab.Screen name="Moon" component={MoonScreen} />
+          <Tab.Screen name="Journal">
+            {() => <JournalScreen sessions={tennisSessions} />}
+          </Tab.Screen>
+          <Tab.Screen name="Moon">
+            {() => <MoonScreen onSessionRecorded={(session) => setTennisSessions((current) => [...current.filter((item) => item.id !== session.id), session])} />}
+          </Tab.Screen>
         </Tab.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>
@@ -624,6 +771,42 @@ const styles = StyleSheet.create({
   journalTitle: { color: '#1F1C18', fontSize: 17, fontWeight: '900' },
   journalDetail: { color: '#777169', fontSize: 12, lineHeight: 18, marginTop: 6 },
   cornerDoodle: { alignSelf: 'flex-end', color: '#302B25', fontFamily: 'serif', fontSize: 40, marginTop: -11, transform: [{ rotate: '-20deg' }] },
+  tennisDetailPage: { flexGrow: 1, paddingHorizontal: 20, paddingBottom: 132, paddingTop: 50 },
+  tennisDetailNav: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28 },
+  tennisBackButton: { width: 38, height: 42, alignItems: 'flex-start', justifyContent: 'center' },
+  tennisBackIcon: { width: 24, height: 24, tintColor: '#47433E' },
+  tennisNavTitle: { position: 'absolute', left: 52, right: 52, color: '#1A1815', fontFamily: 'serif', fontSize: 24, fontWeight: '800', textAlign: 'center' },
+  tennisDetailActions: { minWidth: 38, height: 42, alignItems: 'center', justifyContent: 'center' },
+  tennisStatsCard: { height: 112, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,253,249,0.94)', borderColor: 'rgba(230,222,212,0.6)', borderRadius: 18, borderWidth: 0.5, marginHorizontal: -2, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.11, shadowRadius: 11, elevation: 5 },
+  tennisStat: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tennisStatValueRow: { flexDirection: 'row', alignItems: 'baseline' },
+  tennisStatValue: { color: '#B83A32', fontFamily: 'serif', fontSize: 27, fontWeight: '800' },
+  tennisStatUnit: { color: '#B83A32', fontFamily: 'serif', fontSize: 10, fontWeight: '700', marginLeft: 5 },
+  tennisStatLabel: { color: '#7E7870', fontFamily: 'serif', fontSize: 12, fontWeight: '600', marginTop: 10 },
+  tennisStatDivider: { width: 1, height: 60, backgroundColor: '#E5DED5' },
+  tennisStatsTape: { position: 'absolute', right: -10, bottom: -8, width: 70, height: 23, opacity: 0.68, transform: [{ rotate: '-8deg' }], zIndex: 2 },
+  tennisYearRow: { height: 75, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
+  tennisYear: { color: '#2C2925', fontFamily: 'serif', fontSize: 19, fontWeight: '700' },
+  tennisYearArrow: { color: '#282521', fontFamily: 'serif', fontSize: 33, fontWeight: '300', marginTop: -3 },
+  tennisLegendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
+  tennisLegendTitle: { color: '#38342F', fontFamily: 'serif', fontSize: 10.5, fontWeight: '700', marginRight: 4 },
+  tennisLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  tennisLegendSwatch: { width: 11, height: 11, borderRadius: 3 },
+  tennisLegendText: { color: '#4E4943', fontSize: 8.5 },
+  tennisHeatmapFrame: { height: 278, flexDirection: 'row' },
+  tennisMonthAxis: { width: 38, zIndex: 2 },
+  tennisAxisCorner: { height: 24 },
+  tennisMonthLabel: { height: 19, color: '#38342F', fontFamily: 'serif', fontSize: 10.5, fontWeight: '700', textAlignVertical: 'center' },
+  tennisHeatScroll: { flex: 1 },
+  tennisHeatmap: { width: 463, paddingBottom: 13 },
+  tennisDayLabels: { height: 24, flexDirection: 'row', gap: 2 },
+  tennisDayLabel: { width: 13, color: '#514C46', fontSize: 7.5, textAlign: 'center' },
+  tennisHeatRow: { height: 19, flexDirection: 'row', alignItems: 'center', gap: 2 },
+  tennisHeatCell: { width: 13, height: 13, borderRadius: 3 },
+  tennisFooterNote: { height: 88, justifyContent: 'center', marginTop: 14, marginLeft: 7 },
+  tennisFooterScript: { color: '#8D7564', fontFamily: 'serif', fontSize: 14, fontStyle: 'italic', lineHeight: 20, transform: [{ rotate: '-5deg' }] },
+  tennisFooterLineOne: { width: 70, height: 1, backgroundColor: '#A88975', marginLeft: 18, marginTop: 3, transform: [{ rotate: '-7deg' }] },
+  tennisFooterLineTwo: { width: 43, height: 1, backgroundColor: '#A88975', marginLeft: 52, marginTop: 3, transform: [{ rotate: '-2deg' }] },
   journalPage: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 112, paddingTop: 66 },
   journalHero: { height: 125, marginHorizontal: 3 },
   journalTitleRow: { flexDirection: 'row', alignItems: 'center' },
