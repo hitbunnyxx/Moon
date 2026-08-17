@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  BackHandler,
   Image,
   ImageBackground,
   Keyboard,
@@ -17,6 +18,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -315,8 +317,175 @@ function TennisDetailScreen({ onBack, sessions }: { onBack: () => void; sessions
   );
 }
 
+const financeTrend = [8000, 7350, 6700, 6100, 5550, 5200, 4300, 3900, 3500, 3200] as const;
+const financeFunds = [
+  { title: '车位', amount: '¥120,000', saved: '已存 ¥35,000', progress: '29%', color: '#A56F54', icon: 'car' },
+  { title: '车险', amount: '¥4,500', saved: '已存 ¥1,800', progress: '40%', color: '#B78B58', icon: 'shield-check' },
+  { title: '旅行基金', amount: '¥20,000', saved: '已存 ¥6,000', progress: '30%', color: '#C35E54', icon: 'airplane' },
+  { title: '教育基金', amount: '¥30,000', saved: '已存 ¥9,600', progress: '32%', color: '#8A7B58', icon: 'school' },
+  { title: '宠物医疗', amount: '¥10,000', saved: '已存 ¥4,500', progress: '45%', color: '#9B765F', icon: 'paw' },
+  { title: '其他', amount: '¥8,000', saved: '已存 ¥1,200', progress: '18%', color: '#90775D', icon: 'dots-horizontal' },
+] as const;
+
+function TapeSticker({ variant, style }: { variant: 'check' | 'beige' | 'pink'; style?: object }) {
+  const source = variant === 'check'
+    ? require('./assets/finance-tape-check.png')
+    : variant === 'beige'
+      ? require('./assets/finance-tape-beige.png')
+      : require('./assets/finance-tape-pink.png');
+  const variantStyle = variant === 'check' ? styles.financeTapeCheck : variant === 'beige' ? styles.financeTapeBeige : styles.financeTapePink;
+  return <Image resizeMode="contain" source={source} style={[styles.financeTapeSticker, variantStyle, style]} />;
+}
+
+function FinanceTrendChart() {
+  const points = financeTrend.map((value, index) => ({ x: 44 + index * 21.5, y: 23 + ((8000 - value) / 5000) * 82 }));
+  return (
+    <View style={styles.financeChart}>
+      {[0, 1, 2, 3].map((line) => <View key={line} style={[styles.financeChartGrid, { top: 18 + line * 29 }]} />)}
+      <View style={styles.financeBudgetLine} />
+      {points.slice(0, -1).map((point, index) => {
+        const next = points[index + 1];
+        const width = Math.hypot(next.x - point.x, next.y - point.y);
+        const angle = `${Math.atan2(next.y - point.y, next.x - point.x) * 180 / Math.PI}deg`;
+        return <View key={index} style={[styles.financeChartLine, { left: (point.x + next.x) / 2 - width / 2, top: (point.y + next.y) / 2 - 1, width, transform: [{ rotate: angle }] }]} />;
+      })}
+      {points.map((point, index) => <View key={index} style={[styles.financeChartPoint, { left: point.x - 4, top: point.y - 4 }]} />)}
+      <View style={[styles.financeChartValue, { left: 154, top: 54 }]}><Text style={styles.financeChartValueText}>11/13{`\n`}剩余 ¥4,200</Text></View>
+      <View style={styles.financeYAxis}>{['¥8,000', '¥6,000', '¥4,000', '¥2,000'].map((label) => <Text key={label} style={styles.financeYLabel}>{label}</Text>)}</View>
+      <View style={styles.financeChartLabels}>{['11/1', '11/8', '11/15', '11/22', '11/30'].map((label) => <Text key={label} style={styles.financeChartLabel}>{label}</Text>)}</View>
+    </View>
+  );
+}
+
+function FinanceDonut() {
+  return (
+    <View style={styles.financeDonutWrap}>
+      <View style={styles.financeDonutOuter}>
+        {Array.from({ length: 25 }, (_, index) => {
+          const angle = (index / 25) * Math.PI * 2 - Math.PI / 2;
+          return <View key={index} style={[styles.financeDonutSegment, { backgroundColor: index < 17 ? '#C83B3B' : '#E1D9CD', left: 33 + Math.cos(angle) * 27 - 3, top: 33 + Math.sin(angle) * 27 - 6, transform: [{ rotate: `${index * 14.4}deg` }] }]} />;
+        })}
+        <View style={styles.financeDonutInner}><Text style={styles.financeDonutLabel}>已执行</Text><Text style={styles.financeDonutValue}>68%</Text></View>
+      </View>
+    </View>
+  );
+}
+
+function FinanceDetailScreen({ onBack }: { onBack: () => void }) {
+  const { width } = useWindowDimensions();
+  const isCompactFinance = width <= 412;
+  const financeFundCardWidth = Math.max(76, (width - 64) / 3.5 - 6);
+  const months = Array.from({ length: 12 }, (_, index) => `${index + 1}月`);
+  const [selectedMonth, setSelectedMonth] = useState(10);
+  const [isMonthMenuOpen, setIsMonthMenuOpen] = useState(false);
+  return (
+    <ScrollView contentContainerStyle={styles.financeDetailPage} showsVerticalScrollIndicator={false} style={styles.canvas}>
+      <View style={styles.financeDetailNav}>
+        <Pressable accessibilityLabel="返回 Journal" hitSlop={12} onPress={onBack} style={({ pressed }) => [styles.tennisBackButton, pressed && styles.pressed]}>
+          <Image resizeMode="contain" source={require('./assets/back-icon.png')} style={styles.tennisBackIcon} />
+        </Pressable>
+        <Text style={styles.financeNavTitle}>财务详情</Text>
+        <Pressable accessibilityLabel="更多" hitSlop={10} style={({ pressed }) => [styles.financeMoreButton, pressed && styles.pressed]}>
+          <MaterialCommunityIcons color="#47433E" name="dots-horizontal" size={27} />
+        </Pressable>
+      </View>
+
+      <View style={styles.financeMonthRow}>
+        <Pressable accessibilityLabel="选择月份" accessibilityRole="button" accessibilityState={{ expanded: isMonthMenuOpen }} onPress={() => setIsMonthMenuOpen((open) => !open)} style={({ pressed }) => [styles.financeMonthTape, pressed && styles.pressed]}>
+          <View style={styles.financeMonthTapeScrap} />
+          <Text style={styles.financeMonth}>2026年{selectedMonth + 1}月</Text>
+          <MaterialCommunityIcons color="#755936" name={isMonthMenuOpen ? 'chevron-up' : 'chevron-down'} size={18} />
+        </Pressable>
+        {isMonthMenuOpen && (
+          <View style={styles.financeMonthMenu}>
+            <Text style={styles.financeMonthMenuYear}>2026年</Text>
+            <View style={styles.financeMonthGrid}>
+              {months.map((month, index) => (
+                <Pressable key={month} accessibilityRole="button" onPress={() => { setSelectedMonth(index); setIsMonthMenuOpen(false); }} style={({ pressed }) => [styles.financeMonthOption, index === selectedMonth && styles.financeMonthOptionActive, pressed && styles.pressed]}>
+                  <Text style={[styles.financeMonthOptionText, index === selectedMonth && styles.financeMonthOptionTextActive]}>{month}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.financeSnapshotCard}>
+        <TapeSticker style={styles.financeSnapshotTape} variant="check" />
+        <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>本月资金快照</Text></View>
+        <View style={styles.financeBalanceRow}>
+          <View style={styles.financeBalanceColumn}><Text style={styles.financeEyebrow}>生活费剩余</Text><View style={styles.financeAmountRow}><Text style={styles.financeBalance}>¥ 4,200</Text></View><Text style={styles.financeBudgetText}>预算 ¥8,000</Text><View style={styles.financeBudgetRow}><View style={styles.financeProgressTrack}><View style={styles.financeProgressFill} /></View><Text style={styles.financeProgressText}>52%</Text></View></View>
+          <View style={styles.financeBalanceDivider} />
+          <View style={styles.financeBalanceColumn}><Text style={styles.financeEyebrow}>本月可支配结余</Text><Text style={styles.financeAvailable}>¥ 12,560</Text><Text style={styles.financeAvailableNote}>（含未分配资金）</Text></View>
+        </View>
+        <View style={styles.financeSnapshotDivider} />
+        <View style={styles.financeMiniStats}>
+          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>月收入</Text><Text style={styles.financeMiniValue}>¥28,000</Text></View>
+          <View style={styles.financeMiniDivider} />
+          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>月支出</Text><Text style={styles.financeMiniValue}>¥11,240</Text></View>
+          <View style={styles.financeMiniDivider} />
+          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>本月贷款</Text><Text style={styles.financeMiniValue}>¥7,200</Text></View>
+        </View>
+      </View>
+
+      <View style={[styles.financeSplitRow, isCompactFinance && styles.financeSplitRowCompact]}>
+        <View style={[styles.financeHalfCard, isCompactFinance && styles.financeHalfCardCompact]}>
+          <TapeSticker style={styles.financeIncomeTape} variant="beige" />
+          <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>本月收支快照</Text></View>
+          {[['本月工资', '¥ 32,000'], ['其他收入', '¥ 2,300'], ['已规划资金', '¥ 20,000'], ['生活费预留', '¥ 8,000'], ['生活费剩余', '¥ 4,200']].map(([label, value], index) => <View key={label} style={styles.financeIncomeRow}><Text style={styles.financeIncomeLabel}>{label}</Text><Text style={[styles.financeIncomeValue, index === 4 && styles.financeIncomeValueGreen]}>{value}</Text></View>)}
+        </View>
+        <View style={[styles.financeHalfCard, isCompactFinance && styles.financeHalfCardCompact]}>
+          <TapeSticker style={styles.financeDirectionTape} variant="pink" />
+          <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>资金去向</Text></View>
+          <View style={styles.financeDirectionBody}><View style={styles.financeDirectionDonut}><View style={styles.financeDirectionInner}><Text style={styles.financeDirectionAmount}>¥ 42,300</Text><Text style={styles.financeDirectionLabel}>总收入</Text></View></View><View style={styles.financeDirectionLegend}>{[['#5B9367','生活费','19%'],['#6394BF','储蓄','33%'],['#E77D79','投资','31%'],['#F1BF59','专项','14%'],['#B8B8B5','其他','3%']].map(([color,label,value]) => <View key={label} style={styles.financeDirectionRow}><View style={[styles.financeDirectionDot,{backgroundColor:color}]} /><Text style={styles.financeDirectionName}>{label}</Text><Text style={styles.financeDirectionPercent}>{value}</Text></View>)}</View></View>
+        </View>
+      </View>
+
+      <View style={styles.financePaperCard}>
+        <View style={styles.financeCardHeading}><Text style={styles.financeCardTitle}>生活费使用趋势</Text><View style={styles.financeTrendLegend}><Text style={styles.financeTrendBudget}>− −  预算</Text><Text style={styles.financeTrendActual}>━━  实际</Text></View></View>
+        <FinanceTrendChart />
+      </View>
+
+      <View style={styles.financeBottomRow}>
+      <View style={styles.financePlanCard}>
+        <View style={styles.financeRibbon}><Text style={styles.financeRibbonText}>资金计划执行进度</Text></View>
+        <View style={styles.financePlanBody}>
+          <FinanceDonut />
+          <View style={styles.financeLegend}>
+            {[['#C83B3B', '已执行', '¥19,040  68%'], ['#E5DCC9', '执行中', '¥4,320  15%'], ['#B9B9B5', '未开始', '¥4,640  17%']].map(([color, label, value]) => (
+              <View key={label} style={styles.financeLegendRow}><View style={[styles.financeLegendDot, { backgroundColor: color }]} /><Text style={styles.financeLegendLabel}>{label}</Text><Text style={styles.financeLegendValue}>{value}</Text></View>
+            ))}
+          </View>
+        </View>
+      </View>
+      <View style={styles.financeProjectsCard}>
+      <View style={styles.financeProjectsHeading}><Text style={styles.financeCardTitle}>专项资金项目</Text></View>
+      <ScrollView contentContainerStyle={styles.financeFundList} horizontal showsHorizontalScrollIndicator={false}>
+        {financeFunds.map((fund) => (
+          <View key={fund.title} style={[styles.financeFundCard, { width: financeFundCardWidth }]}>
+            <MaterialCommunityIcons color={fund.color} name={fund.icon} size={21} />
+            <Text style={styles.financeFundTitle}>{fund.title}</Text><Text numberOfLines={1} style={styles.financeFundAmount}>{fund.amount}</Text><Text numberOfLines={1} style={styles.financeFundSaved}>{fund.saved}</Text><View style={styles.financeFundTrack}><View style={[styles.financeFundFill,{width: fund.progress}]} /></View><Text style={styles.financeFundProgress}>{fund.progress}</Text>
+          </View>
+        ))}
+      </ScrollView>
+      </View>
+      </View>
+    </ScrollView>
+  );
+}
+
 function JournalScreen({ sessions }: { sessions: TennisSession[] }) {
   const [isTennisOpen, setIsTennisOpen] = useState(false);
+  const [isFinanceOpen, setIsFinanceOpen] = useState(false);
+  useEffect(() => {
+    if (!isFinanceOpen) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setIsFinanceOpen(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isFinanceOpen]);
+  if (isFinanceOpen) return <FinanceDetailScreen onBack={() => setIsFinanceOpen(false)} />;
   if (isTennisOpen) return <TennisDetailScreen onBack={() => setIsTennisOpen(false)} sessions={sessions} />;
 
   return (
@@ -332,13 +501,13 @@ function JournalScreen({ sessions }: { sessions: TennisSession[] }) {
 
       <View style={styles.journalMosaic}>
         <View style={styles.journalGridRow}>
-        <View style={[styles.journalFeatureCard, styles.journalGridCard]}>
+        <Pressable accessibilityLabel="打开财务记录" onPress={() => setIsFinanceOpen(true)} style={({ pressed }) => [styles.journalFeatureCard, styles.journalGridCard, pressed && styles.pressed]}>
           <View style={styles.journalCardLabelRow}><Text style={styles.journalNumber}>01</Text><Text style={styles.journalScript}>finance</Text></View>
           <Text style={styles.journalFeatureTitle}>财务记录  →</Text>
           <Text style={[styles.journalFeatureBody, styles.financeFeatureBody]}>· 月度快照 / 资金计划{`\n`}· 目标追踪 / 资产全景{`\n`}· 收支回顾 / 年度 KPI</Text>
           <View style={styles.financeIllustration}><Image resizeMode="contain" source={require('./assets/finance-illustration.png')} style={styles.financeIllustrationImage} /></View>
           <View style={[styles.cardTapeScrap, styles.financeTape]} />
-        </View>
+        </Pressable>
         <Pressable accessibilityLabel="打开网球记录" onPress={() => setIsTennisOpen(true)} style={({ pressed }) => [styles.journalFeatureCard, styles.journalGridCard, pressed && styles.pressed]}>
           <View style={styles.journalCardLabelRow}><Text style={styles.journalNumber}>02</Text><Text style={styles.journalScript}>tennis</Text></View>
           <Text style={styles.journalFeatureTitle}>网球记录  →</Text>
@@ -807,6 +976,123 @@ const styles = StyleSheet.create({
   tennisFooterScript: { color: '#8D7564', fontFamily: 'serif', fontSize: 14, fontStyle: 'italic', lineHeight: 20, transform: [{ rotate: '-5deg' }] },
   tennisFooterLineOne: { width: 70, height: 1, backgroundColor: '#A88975', marginLeft: 18, marginTop: 3, transform: [{ rotate: '-7deg' }] },
   tennisFooterLineTwo: { width: 43, height: 1, backgroundColor: '#A88975', marginLeft: 52, marginTop: 3, transform: [{ rotate: '-2deg' }] },
+  financeDetailPage: { flexGrow: 1, paddingBottom: 108, paddingTop: 48 },
+  financeDetailNav: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingHorizontal: 20 },
+  financeNavTitle: { position: 'absolute', left: 60, right: 60, color: '#171512', fontFamily: 'serif', fontSize: 21, fontWeight: '800', textAlign: 'center' },
+  financeMoreButton: { width: 38, height: 42, alignItems: 'flex-end', justifyContent: 'center' },
+  financeMonthRow: { height: 61, alignItems: 'flex-start', marginBottom: 8, paddingHorizontal: 21, zIndex: 20 },
+  financeMonthTape: { width: 151, height: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, backgroundColor: '#F1DDB8', shadowColor: '#7B674E', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.15, shadowRadius: 4, elevation: 2, transform: [{ rotate: '-2deg' }] },
+  financeMonthTapeScrap: { position: 'absolute', left: -10, top: 9, width: 24, height: 14, backgroundColor: '#EDC47E', opacity: 0.8, transform: [{ rotate: '-28deg' }] },
+  financeMonth: { color: '#755936', fontFamily: 'serif', fontSize: 14, fontWeight: '800' },
+  financeMonthMenu: { position: 'absolute', left: 21, top: 48, width: 246, backgroundColor: '#FFFDF9', borderColor: '#E4D7C5', borderRadius: 10, borderWidth: 0.5, padding: 12, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 9, zIndex: 30 },
+  financeMonthMenuYear: { color: '#6F5639', fontFamily: 'serif', fontSize: 12, fontWeight: '800', marginBottom: 9 },
+  financeMonthGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  financeMonthOption: { width: '25%', height: 37, alignItems: 'center', justifyContent: 'center', borderRadius: 7 },
+  financeMonthOptionActive: { backgroundColor: '#F0DDBD' },
+  financeMonthOptionText: { color: '#51483E', fontFamily: 'serif', fontSize: 12, fontWeight: '600' },
+  financeMonthOptionTextActive: { color: '#A33E35', fontWeight: '800' },
+  financeTapeSticker: { position: 'absolute', zIndex: 3 },
+  financeTapeBeige: { width: 58, height: 38 },
+  financeTapePink: { width: 27, height: 52 },
+  financeTapeCheck: { width: 78, height: 50 },
+  financeSnapshotTape: { right: 12, top: -18, transform: [{ rotate: '4deg' }] },
+  financeIncomeTape: { left: '50%', top: -17, marginLeft: -29, transform: [{ rotate: '-3deg' }] },
+  financeDirectionTape: { right: 2, bottom: -5, transform: [{ rotate: '83deg' }] },
+  financeSectionTitle: { color: '#25211D', fontFamily: 'serif', fontSize: 17, fontWeight: '800', marginBottom: 12, paddingHorizontal: 20 },
+  financeSnapshotCard: { minHeight: 190, backgroundColor: '#FFFDF9', borderColor: '#E8E0D6', borderRadius: 8, borderWidth: 0.5, marginBottom: 12, marginHorizontal: 18, paddingBottom: 20, paddingHorizontal: 19, paddingTop: 20, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 5, elevation: 2 },
+  financeCardHeadingLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
+  financeBalanceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  financeBalanceColumn: { flex: 1, paddingHorizontal: 2 },
+  financeBalanceDivider: { width: 1, height: 66, backgroundColor: '#E2D8CA', marginHorizontal: 19 },
+  financeEyebrow: { color: '#28241F', fontFamily: 'serif', fontSize: 12, fontWeight: '800' },
+  financeAmountRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 3 },
+  financeBalance: { color: '#C83E3B', fontFamily: 'serif', fontSize: 24, fontWeight: '800', letterSpacing: -0.5 },
+  financeBudgetText: { color: '#6F5A41', fontFamily: 'serif', fontSize: 10, fontWeight: '600', marginTop: 3 },
+  financeBudgetRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  financeProgressText: { color: '#755E42', fontFamily: 'serif', fontSize: 10, fontWeight: '800', marginLeft: 6 },
+  financeAvailable: { color: '#171512', fontFamily: 'serif', fontSize: 21, fontWeight: '800', marginTop: 7 },
+  financeAvailableNote: { color: '#4E4943', fontFamily: 'serif', fontSize: 9, marginTop: 4 },
+  financeBudgetStamp: { width: 62, height: 62, borderColor: '#D7C4B3', borderRadius: 31, borderWidth: 1, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '4deg' }] },
+  financeBudgetStampValue: { color: '#9C5E55', fontFamily: 'serif', fontSize: 17, fontWeight: '800' },
+  financeBudgetStampLabel: { color: '#8A8178', fontFamily: 'serif', fontSize: 8, fontWeight: '700', marginTop: 1 },
+  financeProgressTrack: { flex: 1, height: 6, backgroundColor: '#F1CECE', borderRadius: 3, overflow: 'hidden' },
+  financeProgressFill: { width: '52%', height: '100%', backgroundColor: '#B84A42', borderRadius: 3 },
+  financeDisposableRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 9 },
+  financeDisposableLabel: { color: '#817A72', fontSize: 10 },
+  financeDisposableValue: { color: '#514B44', fontFamily: 'serif', fontSize: 11, fontWeight: '700' },
+  financeSnapshotDivider: { height: 1, backgroundColor: '#E7E0D7', marginVertical: 13 },
+  financeMiniStats: { flexDirection: 'row', alignItems: 'center' },
+  financeMiniStat: { flex: 1, alignItems: 'center' },
+  financeMiniLabel: { color: '#8B847B', fontSize: 9.5 },
+  financeMiniValue: { color: '#35312C', fontFamily: 'serif', fontSize: 13, fontWeight: '800', marginTop: 5 },
+  financeMiniDivider: { width: 1, height: 31, backgroundColor: '#E8E1D9' },
+  financeSnapshotClip: { position: 'absolute', right: -4, top: 2, transform: [{ rotate: '-12deg' }] },
+  financeSplitRow: { minHeight: 210, flexDirection: 'row', marginBottom: 12, marginHorizontal: 17 },
+  financeSplitRowCompact: { flexDirection: 'column' },
+  financeHalfCard: { flex: 1, minHeight: 210, backgroundColor: '#FFFDF9', borderColor: '#E8E0D6', borderRadius: 8, borderWidth: 0.5, marginHorizontal: 2, paddingBottom: 18, paddingHorizontal: 14, paddingTop: 18, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 5, elevation: 2 },
+  financeHalfCardCompact: { flex: 0, minHeight: 210, marginBottom: 12, paddingBottom: 20, paddingHorizontal: 20, paddingTop: 20 },
+  financeIncomeRow: { height: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomColor: '#E8E0D5', borderBottomWidth: 0.5 },
+  financeIncomeLabel: { color: '#27231F', fontFamily: 'serif', fontSize: 10.5, fontWeight: '600' },
+  financeIncomeValue: { color: '#1F1C18', fontFamily: 'serif', fontSize: 10.5, fontWeight: '800' },
+  financeIncomeValueGreen: { color: '#337C3F' },
+  financeScript: { color: '#9A7046', fontFamily: 'serif', fontSize: 9, fontStyle: 'italic', fontWeight: '700', marginTop: 9, transform: [{ rotate: '-2deg' }] },
+  financeIncomeClip: { position: 'absolute', left: -4, top: 1, transform: [{ rotate: '-8deg' }] },
+  financeDirectionBody: { flexDirection: 'row', alignItems: 'center', marginTop: 3 },
+  financeDirectionDonut: { width: 86, height: 86, borderColor: '#6394BF', borderRadius: 43, borderTopColor: '#5B9367', borderRightColor: '#6394BF', borderBottomColor: '#E77D79', borderLeftColor: '#F1BF59', borderWidth: 18, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-12deg' }] },
+  financeDirectionInner: { width: 51, height: 51, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFDF9', transform: [{ rotate: '12deg' }] },
+  financeDirectionAmount: { color: '#1E1B18', fontFamily: 'serif', fontSize: 10.5, fontWeight: '800' },
+  financeDirectionLabel: { color: '#514B44', fontFamily: 'serif', fontSize: 7.5, marginTop: 2 },
+  financeDirectionLegend: { flex: 1, paddingLeft: 10 },
+  financeDirectionRow: { height: 21, flexDirection: 'row', alignItems: 'center' },
+  financeDirectionDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
+  financeDirectionName: { flex: 1, color: '#3C3731', fontFamily: 'serif', fontSize: 9.5, fontWeight: '700' },
+  financeDirectionPercent: { color: '#28241F', fontFamily: 'serif', fontSize: 9.5, fontWeight: '800' },
+  financeDirectionScript: { alignSelf: 'flex-end', marginRight: 8, marginTop: 7 },
+  financePaperCard: { backgroundColor: 'rgba(255,253,249,0.9)', borderRadius: 9, marginBottom: 12, marginHorizontal: 18, paddingBottom: 12, paddingHorizontal: 14, paddingTop: 13 },
+  financeCardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  financeCardTitle: { color: '#211E1A', fontFamily: 'serif', fontSize: 13, fontWeight: '800' },
+  financeCardMeta: { color: '#918A82', fontFamily: 'serif', fontSize: 9.5 },
+  financeTrendLegend: { flexDirection: 'row', gap: 12 },
+  financeTrendBudget: { color: '#D95050', fontSize: 9, fontWeight: '700' },
+  financeTrendActual: { color: '#C83434', fontSize: 9, fontWeight: '700' },
+  financeChart: { alignSelf: 'center', width: 248, height: 136, overflow: 'hidden' },
+  financeChartGrid: { position: 'absolute', left: 42, right: 5, height: 1, backgroundColor: '#ECE6DF' },
+  financeBudgetLine: { position: 'absolute', left: 43, top: 39, width: 195, height: 1, borderColor: '#E77A74', borderStyle: 'dashed', borderTopWidth: 1, transform: [{ rotate: '8.5deg' }] },
+  financeChartLine: { position: 'absolute', height: 2, backgroundColor: '#B84A42', borderRadius: 1 },
+  financeChartPoint: { position: 'absolute', width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFFDF9', borderColor: '#B84A42', borderWidth: 2 },
+  financeChartValue: { position: 'absolute', backgroundColor: '#FBF0DB', borderRadius: 4, paddingHorizontal: 7, paddingVertical: 5 },
+  financeChartValueText: { color: '#75552F', fontFamily: 'serif', fontSize: 8.5, fontWeight: '800', lineHeight: 13 },
+  financeYAxis: { position: 'absolute', left: 0, top: 17, width: 38, height: 90, justifyContent: 'space-between' },
+  financeYLabel: { color: '#806747', fontFamily: 'serif', fontSize: 7 },
+  financeChartLabels: { position: 'absolute', left: 32, right: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-between' },
+  financeChartLabel: { width: 38, color: '#806747', fontFamily: 'serif', fontSize: 7.5, fontWeight: '600', textAlign: 'center' },
+  financeBottomRow: { marginHorizontal: 18 },
+  financePlanCard: { minHeight: 168, backgroundColor: '#FFFDF9', borderColor: '#E8E0D6', borderRadius: 8, borderWidth: 0.5, marginBottom: 12, paddingBottom: 14, paddingHorizontal: 18, paddingTop: 32, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 5, elevation: 2 },
+  financeRibbon: { position: 'absolute', left: -3, top: 6, backgroundColor: '#C83B3B', paddingHorizontal: 10, paddingVertical: 5, transform: [{ rotate: '-2deg' }] },
+  financeRibbonText: { color: '#FFFFFF', fontFamily: 'serif', fontSize: 9.5, fontWeight: '800' },
+  financePlanBody: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingTop: 9 },
+  financeDonutWrap: { width: 112, alignItems: 'center' },
+  financeDonutOuter: { width: 70, height: 70, alignItems: 'center', justifyContent: 'center' },
+  financeDonutSegment: { position: 'absolute', width: 6, height: 12, borderRadius: 3 },
+  financeDonutInner: { width: 45, height: 45, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFDF9', zIndex: 2 },
+  financeDonutValue: { color: '#3A3530', fontFamily: 'serif', fontSize: 14, fontWeight: '800' },
+  financeDonutLabel: { color: '#3A3530', fontFamily: 'serif', fontSize: 8, fontWeight: '700' },
+  financeLegend: { flex: 1, maxWidth: 190, paddingLeft: 12 },
+  financeLegendRow: { height: 30, flexDirection: 'row', alignItems: 'center' },
+  financeLegendDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
+  financeLegendLabel: { color: '#49433D', fontFamily: 'serif', fontSize: 11, fontWeight: '700' },
+  financeLegendValue: { flex: 1, color: '#795E3C', fontFamily: 'serif', fontSize: 10, fontWeight: '700', textAlign: 'right' },
+  financeProjectsCard: { minHeight: 178, backgroundColor: '#FFFDF9', borderColor: '#E8E0D6', borderRadius: 8, borderWidth: 0.5, padding: 14, shadowColor: '#4A433B', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 5, elevation: 2 },
+  financeProjectsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  financeProjectsCount: { color: '#8C6A40', fontFamily: 'serif', fontSize: 11, fontWeight: '700' },
+  financeFundList: { paddingBottom: 12, paddingRight: 6 },
+  financeFundCard: { alignItems: 'center', backgroundColor: '#F8F0E3', borderRadius: 6, marginHorizontal: 3, paddingBottom: 8, paddingHorizontal: 3, paddingTop: 9 },
+  financeFundTitle: { color: '#2F2A25', fontFamily: 'serif', fontSize: 10, fontWeight: '800', marginTop: 5 },
+  financeFundAmount: { color: '#211E1A', fontFamily: 'serif', fontSize: 9, fontWeight: '800', marginTop: 3 },
+  financeFundSaved: { color: '#7F684A', fontFamily: 'serif', fontSize: 7.5, fontWeight: '600', marginTop: 5 },
+  financeFundTrack: { width: '86%', height: 3, backgroundColor: '#DED0BC', borderRadius: 2, marginTop: 3, overflow: 'hidden' },
+  financeFundFill: { height: '100%', backgroundColor: '#A66E4B' },
+  financeFundProgress: { color: '#8C6A40', fontSize: 8, fontWeight: '700', marginTop: 3 },
   journalPage: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 112, paddingTop: 66 },
   journalHero: { height: 125, marginHorizontal: 3 },
   journalTitleRow: { flexDirection: 'row', alignItems: 'center' },
