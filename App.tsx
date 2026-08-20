@@ -24,8 +24,16 @@ import {
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createEmptyFinanceMonth } from './src/finance/actions';
+import {
+  compactFinanceState,
+  currentLocalMonth,
+  formatFinanceProposal,
+  isExplicitFinanceConfirmation,
+  isFinancePlanningMessage,
+  requestFinancePlanning,
+  type FinanceProposal,
+} from './src/finance/conversation';
 import { deriveFinanceView } from './src/finance/derive';
-import { parseFinanceMessage } from './src/finance/parser';
 import { financeRepository } from './src/finance/repository';
 import type { FinanceViewModel, MonthlyFinanceState } from './src/finance/types';
 import { aggregateMinutesByDate, heatLevelForMinutes, recordTennisSession } from './src/tennis/actions';
@@ -759,12 +767,14 @@ function MoonConversation({ conversationMessages, isKeyboardVisible, message, on
   );
 }
 
-function MoonScreen({ onFinanceUpdated, onSessionRecorded }: { onFinanceUpdated: (state: MonthlyFinanceState) => void; onSessionRecorded: (session: TennisSession) => void }) {
+function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { financeStates: MonthlyFinanceState[]; onFinanceUpdated: (state: MonthlyFinanceState) => void; onSessionRecorded: (session: TennisSession) => void }) {
   const [message, setMessage] = useState('');
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [isConversationOpen, setIsConversationOpen] = useState(false);
   const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
   const [isSending, setIsSending] = useState(false);
+  const [isFinancePlanningActive, setIsFinancePlanningActive] = useState(false);
+  const [pendingFinanceProposal, setPendingFinanceProposal] = useState<FinanceProposal | null>(null);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardVisible(true));
@@ -780,14 +790,17 @@ function MoonScreen({ onFinanceUpdated, onSessionRecorded }: { onFinanceUpdated:
     if (!text || isSending) return;
     setIsConversationOpen(true);
     setMessage('');
-    setConversationMessages((current) => [...current, { id: `user-${Date.now()}`, role: 'user', text }]);
-    const financeParsed = parseFinanceMessage(text);
-    if (financeParsed.ok) {
+    const userMessage: ConversationMessage = { id: `user-${Date.now()}`, role: 'user', text };
+    const priorMessages = conversationMessages;
+    setConversationMessages((current) => [...current, userMessage]);
+    if (pendingFinanceProposal && isExplicitFinanceConfirmation(text)) {
       setIsSending(true);
       try {
-        const state = await financeRepository.execute(financeParsed.action);
+        const state = await financeRepository.executeMany(pendingFinanceProposal.actions);
         onFinanceUpdated(state);
-        setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: financeParsed.confirmation }]);
+        setIsFinancePlanningActive(false);
+        setPendingFinanceProposal(null);
+        setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: `${state.month} 的财务计划已更新，Finance Detail 已同步。` }]);
       } catch (error) {
         const detail = error instanceof Error ? error.message : '请稍后再试。';
         setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: `这次没有保存成功：${detail}` }]);
@@ -796,8 +809,27 @@ function MoonScreen({ onFinanceUpdated, onSessionRecorded }: { onFinanceUpdated:
       }
       return;
     }
-    if (/(工资|薪资|其他收入|生活费|专项|基金)/.test(text)) {
-      setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: financeParsed.message }]);
+    if (isFinancePlanningMessage(text) || isFinancePlanningActive || pendingFinanceProposal) {
+      setIsSending(true);
+      setIsFinancePlanningActive(true);
+      setPendingFinanceProposal(null);
+      try {
+        const month = pendingFinanceProposal?.month ?? currentLocalMonth();
+        const response = await requestFinancePlanning({
+          message: text,
+          month,
+          financeState: compactFinanceState(financeStates, month),
+          turns: priorMessages.slice(-8).map(({ role, text: turnText }) => ({ role, text: turnText })),
+        });
+        if (response.kind === 'proposal') setPendingFinanceProposal(response.proposal);
+        const reply = response.kind === 'proposal' ? formatFinanceProposal(response.proposal) : response.reply;
+        setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: reply }]);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : '请稍后再试。';
+        setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: `这次无法完成财务规划：${detail} 没有写入任何数据。` }]);
+      } finally {
+        setIsSending(false);
+      }
       return;
     }
     const parsed = parseTennisMessage(text);
@@ -983,7 +1015,7 @@ export default function App() {
             {() => <JournalScreen financeStates={financeStates} sessions={tennisSessions} />}
           </Tab.Screen>
           <Tab.Screen name="Moon">
-            {() => <MoonScreen onFinanceUpdated={updateFinanceState} onSessionRecorded={(session) => setTennisSessions((current) => [...current.filter((item) => item.id !== session.id), session])} />}
+            {() => <MoonScreen financeStates={financeStates} onFinanceUpdated={updateFinanceState} onSessionRecorded={(session) => setTennisSessions((current) => [...current.filter((item) => item.id !== session.id), session])} />}
           </Tab.Screen>
         </Tab.Navigator>
       </NavigationContainer>

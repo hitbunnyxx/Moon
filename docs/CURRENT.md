@@ -12,7 +12,7 @@
 - Moon can create a titled local handoff and send it directly to Days.
 - Moon Chat can parse reliable Tennis entries, validate them in a deterministic action layer, persist each session, and immediately update the Tennis heatmap from same-day totals.
 - Tennis uses Supabase when configured and keeps a local cache for offline reads; without Supabase configuration it runs in explicit local-persistence mode.
-- Moon Chat accepts deterministic Finance updates for monthly salary/other income, living-expense reservation and balance checkpoints, and fund-plan allocation/status.
+- Moon Chat uses a server-side DeepSeek Finance planning conversation to clarify monthly salary/other income, living-expense reservation and balance checkpoints, and fund-plan allocation/status. It shows a schema-validated proposal and requires the exact explicit confirmation step before its deterministic Action Layer writes.
 - Finance month state is persisted on-device. Correcting salary replaces the value for that month, same-month balance checkpoints append, and every Finance Detail widget derives from the same stored state.
 - The approved Days home-screen UI uses transparent torn-paper textures, dried botanical details, torn grid tape, and native controls.
 - The approved Moon home screen uses a layered greeting note, suggested questions, a keyboard-safe composer, and a fixed icon-only bottom navigation.
@@ -20,14 +20,16 @@
 ## Not included
 
 - Remote Tennis persistence until the Supabase setup below is completed.
-- DeepSeek or any other AI provider. The deterministic Tennis and Finance parsers are the v0.1 language layer; a future model must return the same proposal shapes and never receive database credentials.
+- AI outside the bounded Finance planning conversation. Tennis remains deterministic; there is no cross-domain agent or generalized memory.
 - Remote push or deep links.
 - Final Journal page design.
 - Moon conversation view and real assistant responses.
 
 ## Verification
 
-- TypeScript check passed.
+- TypeScript check passed for the app and Edge Function source.
+- 15/15 automated tests passed, including Finance proposal schema rejection, explicit confirmation, same-month salary correction, coherent batch application, and cross-month rejection.
+- Android production bundle export passed; the bundle contains neither `DEEPSEEK_API_KEY` nor the DeepSeek endpoint.
 - Expo project diagnostics passed 20/20.
 - Android debug APK built and installed successfully on device `V2502A`.
 - Days, Journal, and Moon navigation verified on the physical device.
@@ -46,3 +48,9 @@ The Metro development server must be running while using this development build.
 4. Fully reload the development build after changing Expo environment variables.
 
 Expo exposes all `EXPO_PUBLIC_` values in the client bundle. The Supabase publishable key is designed for this; safety comes from Authentication plus the migration's row-level-security policies. A DeepSeek API key is a server secret and must only be added later to a server or Supabase Edge Function.
+
+## Moon AI v0.1 deployment
+
+1. Keep the DeepSeek key in Supabase Secrets under the exact name `DEEPSEEK_API_KEY`. Never add it to an Expo environment file.
+2. Deploy with `supabase functions deploy finance-planning`; keep the default JWT verification enabled.
+3. Fully reload the Android development build. No new client environment variable is required.

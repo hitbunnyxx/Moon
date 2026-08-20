@@ -29,6 +29,7 @@ export function validateFinanceAction(action: FinanceAction): string | null {
   }
   if (action.type === 'upsert_fund_plan' || action.type === 'set_fund_plan_status') {
     if (!action.title.trim()) return '专项项目名称不能为空。';
+    if (!['planned', 'pending', 'executed'].includes(action.status)) return '专项项目状态无效。';
     if ('planned_cents' in action && !validMoney(action.planned_cents)) return '计划金额无效。';
     if (action.executed_cents !== undefined && !validMoney(action.executed_cents)) return '执行金额无效。';
   }
@@ -68,4 +69,11 @@ export function applyFinanceAction(current: MonthlyFinanceState | undefined, act
   }
   state.updated_at = updatedAt;
   return state;
+}
+
+export function applyFinanceActions(current: MonthlyFinanceState | undefined, actions: FinanceAction[], now = new Date()): MonthlyFinanceState {
+  if (actions.length === 0) throw new Error('没有可执行的财务更新。');
+  const month = actions[0].month;
+  if (actions.some((action) => action.month !== month)) throw new Error('一份计划只能更新同一个月份。');
+  return actions.reduce<MonthlyFinanceState | undefined>((state, action) => applyFinanceAction(state, action, now), current)!;
 }
