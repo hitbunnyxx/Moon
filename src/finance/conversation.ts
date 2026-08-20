@@ -16,10 +16,6 @@ export function isExplicitFinanceConfirmation(text: string): boolean {
   return /^(确认|确认执行|执行|按这个更新|就这样|可以执行)[。！!\s]*$/.test(text.trim());
 }
 
-export function isFinancePlanningMessage(text: string): boolean {
-  return /(工资|薪资|发薪|到账|收入|生活费|预算|余额|还剩|专项|基金|车险|资金|财务|确认执行)/.test(text);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

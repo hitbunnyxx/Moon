@@ -23,13 +23,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { routeMoonMessage } from './src/chat/router';
 import { createEmptyFinanceMonth } from './src/finance/actions';
 import {
   compactFinanceState,
   currentLocalMonth,
   formatFinanceProposal,
   isExplicitFinanceConfirmation,
-  isFinancePlanningMessage,
   requestFinancePlanning,
   type FinanceProposal,
 } from './src/finance/conversation';
@@ -809,7 +809,11 @@ function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { fi
       }
       return;
     }
-    if (isFinancePlanningMessage(text) || isFinancePlanningActive || pendingFinanceProposal) {
+    const domain = routeMoonMessage(text, {
+      financePlanningActive: isFinancePlanningActive,
+      hasPendingFinanceProposal: pendingFinanceProposal !== null,
+    });
+    if (domain === 'finance') {
       setIsSending(true);
       setIsFinancePlanningActive(true);
       setPendingFinanceProposal(null);
@@ -830,6 +834,14 @@ function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { fi
       } finally {
         setIsSending(false);
       }
+      return;
+    }
+    if (domain === 'unknown') {
+      setConversationMessages((current) => [...current, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        text: '我还不能确定你想更新财务还是记录网球，所以没有写入任何数据。请明确告诉我具体领域和内容。',
+      }]);
       return;
     }
     const parsed = parseTennisMessage(text);
