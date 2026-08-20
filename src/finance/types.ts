@@ -1,0 +1,52 @@
+export type FundPlanStatus = 'planned' | 'executed' | 'pending';
+
+export type LivingExpenseCheckpoint = {
+  id: string;
+  checkpoint_date: string;
+  balance_cents: number;
+  created_at: string;
+};
+
+export type FundPlanAllocation = {
+  id: string;
+  title: string;
+  planned_cents: number;
+  executed_cents: number;
+  status: FundPlanStatus;
+  updated_at: string;
+};
+
+export type MonthlyFinanceState = {
+  month: string;
+  salary_cents: number;
+  other_income_cents: number;
+  living_expense_reserved_cents: number;
+  checkpoints: LivingExpenseCheckpoint[];
+  fund_plans: FundPlanAllocation[];
+  updated_at: string;
+};
+
+export type FinanceAction =
+  | { type: 'set_salary'; month: string; amount_cents: number }
+  | { type: 'set_other_income'; month: string; amount_cents: number }
+  | { type: 'set_living_expense_reserved'; month: string; amount_cents: number }
+  | { type: 'add_living_expense_checkpoint'; month: string; date: string; balance_cents: number }
+  | { type: 'upsert_fund_plan'; month: string; title: string; planned_cents: number; executed_cents?: number; status: FundPlanStatus }
+  | { type: 'set_fund_plan_status'; month: string; title: string; status: FundPlanStatus; executed_cents?: number };
+
+export type FinanceViewModel = {
+  month: string;
+  salary_cents: number;
+  other_income_cents: number;
+  total_income_cents: number;
+  living_expense_reserved_cents: number;
+  living_expense_balance_cents: number;
+  living_expense_spent_cents: number;
+  living_expense_remaining_percent: number;
+  planned_funds_cents: number;
+  disposable_cents: number;
+  checkpoints: LivingExpenseCheckpoint[];
+  fund_plans: FundPlanAllocation[];
+  execution: Record<FundPlanStatus, { amount_cents: number; percent: number }>;
+  execution_percent: number;
+};

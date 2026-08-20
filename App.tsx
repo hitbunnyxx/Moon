@@ -23,6 +23,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { createEmptyFinanceMonth } from './src/finance/actions';
+import { deriveFinanceView } from './src/finance/derive';
+import { parseFinanceMessage } from './src/finance/parser';
+import { financeRepository } from './src/finance/repository';
+import type { FinanceViewModel, MonthlyFinanceState } from './src/finance/types';
 import { aggregateMinutesByDate, heatLevelForMinutes, recordTennisSession } from './src/tennis/actions';
 import { toLocalDateString } from './src/tennis/date';
 import { parseTennisMessage } from './src/tennis/parser';
@@ -318,15 +323,9 @@ function TennisDetailScreen({ onBack, sessions }: { onBack: () => void; sessions
   );
 }
 
-const financeTrend = [8000, 7350, 6700, 6100, 5550, 5200, 4300, 3900, 3500, 3200] as const;
-const financeFunds = [
-  { title: '车位', amount: '¥120,000', saved: '已存 ¥35,000', progress: '29%', color: '#A56F54', icon: 'car' },
-  { title: '车险', amount: '¥4,500', saved: '已存 ¥1,800', progress: '40%', color: '#B78B58', icon: 'shield-check' },
-  { title: '旅行基金', amount: '¥20,000', saved: '已存 ¥6,000', progress: '30%', color: '#C35E54', icon: 'airplane' },
-  { title: '教育基金', amount: '¥30,000', saved: '已存 ¥9,600', progress: '32%', color: '#8A7B58', icon: 'school' },
-  { title: '宠物医疗', amount: '¥10,000', saved: '已存 ¥4,500', progress: '45%', color: '#9B765F', icon: 'paw' },
-  { title: '其他', amount: '¥8,000', saved: '已存 ¥1,200', progress: '18%', color: '#90775D', icon: 'dots-horizontal' },
-] as const;
+const financeFundColors = ['#A56F54', '#B78B58', '#C35E54', '#8A7B58', '#9B765F', '#90775D'] as const;
+const financeFundIcons = ['car', 'shield-check', 'airplane', 'school', 'paw', 'dots-horizontal'] as const;
+const formatMoney = (cents: number) => `¥${Math.round(cents / 100).toLocaleString('zh-CN')}`;
 
 function TapeSticker({ variant, style }: { variant: 'check' | 'beige' | 'pink'; style?: object }) {
   const source = variant === 'check'
@@ -338,8 +337,10 @@ function TapeSticker({ variant, style }: { variant: 'check' | 'beige' | 'pink'; 
   return <Image resizeMode="contain" source={source} style={[styles.financeTapeSticker, variantStyle, style]} />;
 }
 
-function FinanceTrendChart() {
-  const points = financeTrend.map((value, index) => ({ x: 44 + index * 21.5, y: 23 + ((8000 - value) / 5000) * 82 }));
+function FinanceTrendChart({ finance }: { finance: FinanceViewModel }) {
+  const source = finance.checkpoints.length ? finance.checkpoints : [{ checkpoint_date: `${finance.month}-01`, balance_cents: finance.living_expense_reserved_cents }];
+  const maxValue = Math.max(finance.living_expense_reserved_cents, ...source.map((item) => item.balance_cents), 1);
+  const points = source.map((item, index) => ({ x: 44 + (source.length === 1 ? 0 : index * 193 / (source.length - 1)), y: 18 + ((maxValue - item.balance_cents) / maxValue) * 87, item }));
   return (
     <View style={styles.financeChart}>
       {[0, 1, 2, 3].map((line) => <View key={line} style={[styles.financeChartGrid, { top: 18 + line * 29 }]} />)}
@@ -351,34 +352,44 @@ function FinanceTrendChart() {
         return <View key={index} style={[styles.financeChartLine, { left: (point.x + next.x) / 2 - width / 2, top: (point.y + next.y) / 2 - 1, width, transform: [{ rotate: angle }] }]} />;
       })}
       {points.map((point, index) => <View key={index} style={[styles.financeChartPoint, { left: point.x - 4, top: point.y - 4 }]} />)}
-      <View style={[styles.financeChartValue, { left: 154, top: 54 }]}><Text style={styles.financeChartValueText}>11/13{`\n`}剩余 ¥4,200</Text></View>
-      <View style={styles.financeYAxis}>{['¥8,000', '¥6,000', '¥4,000', '¥2,000'].map((label) => <Text key={label} style={styles.financeYLabel}>{label}</Text>)}</View>
-      <View style={styles.financeChartLabels}>{['11/1', '11/8', '11/15', '11/22', '11/30'].map((label) => <Text key={label} style={styles.financeChartLabel}>{label}</Text>)}</View>
+      {points.length ? <View style={[styles.financeChartValue, { left: Math.min(174, Math.max(44, points.at(-1)!.x - 42)), top: Math.max(18, points.at(-1)!.y - 35) }]}><Text style={styles.financeChartValueText}>{points.at(-1)!.item.checkpoint_date.slice(5).replace('-', '/')}{`\n`}剩余 {formatMoney(points.at(-1)!.item.balance_cents)}</Text></View> : null}
+      <View style={styles.financeYAxis}>{[1, 0.75, 0.5, 0.25].map((ratio) => <Text key={ratio} style={styles.financeYLabel}>{formatMoney(maxValue * ratio)}</Text>)}</View>
+      <View style={styles.financeChartLabels}>{points.map((point) => <Text key={`${point.item.checkpoint_date}-${point.x}`} style={styles.financeChartLabel}>{point.item.checkpoint_date.slice(5).replace('-', '/')}</Text>)}</View>
     </View>
   );
 }
 
-function FinanceDonut() {
+function FinanceDonut({ percent }: { percent: number }) {
   return (
     <View style={styles.financeDonutWrap}>
       <View style={styles.financeDonutOuter}>
         {Array.from({ length: 25 }, (_, index) => {
           const angle = (index / 25) * Math.PI * 2 - Math.PI / 2;
-          return <View key={index} style={[styles.financeDonutSegment, { backgroundColor: index < 17 ? '#C83B3B' : '#E1D9CD', left: 33 + Math.cos(angle) * 27 - 3, top: 33 + Math.sin(angle) * 27 - 6, transform: [{ rotate: `${index * 14.4}deg` }] }]} />;
+          return <View key={index} style={[styles.financeDonutSegment, { backgroundColor: index < Math.round(percent / 4) ? '#C83B3B' : '#E1D9CD', left: 33 + Math.cos(angle) * 27 - 3, top: 33 + Math.sin(angle) * 27 - 6, transform: [{ rotate: `${index * 14.4}deg` }] }]} />;
         })}
-        <View style={styles.financeDonutInner}><Text style={styles.financeDonutLabel}>已执行</Text><Text style={styles.financeDonutValue}>68%</Text></View>
+        <View style={styles.financeDonutInner}><Text style={styles.financeDonutLabel}>已执行</Text><Text style={styles.financeDonutValue}>{percent}%</Text></View>
       </View>
     </View>
   );
 }
 
-function FinanceDetailScreen({ onBack }: { onBack: () => void }) {
+function FinanceDetailScreen({ financeStates, onBack }: { financeStates: MonthlyFinanceState[]; onBack: () => void }) {
   const { width } = useWindowDimensions();
   const isCompactFinance = width <= 412;
   const financeFundCardWidth = Math.max(76, (width - 64) / 3.5 - 6);
   const months = Array.from({ length: 12 }, (_, index) => `${index + 1}月`);
-  const [selectedMonth, setSelectedMonth] = useState(10);
+  const now = new Date();
+  const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
   const [isMonthMenuOpen, setIsMonthMenuOpen] = useState(false);
+  const selectedKey = `${now.getFullYear()}-${String(selectedMonth + 1).padStart(2, '0')}`;
+  const finance = deriveFinanceView(financeStates.find((state) => state.month === selectedKey) ?? createEmptyFinanceMonth(selectedKey));
+  const incomeRows = [['本月工资', finance.salary_cents], ['其他收入', finance.other_income_cents], ['已规划资金', finance.planned_funds_cents], ['生活费预留', finance.living_expense_reserved_cents], ['生活费剩余', finance.living_expense_balance_cents]] as const;
+  const statusRows = [
+    ['#C83B3B', '已执行', finance.execution.executed],
+    ['#E5DCC9', '执行中', finance.execution.pending],
+    ['#B9B9B5', '未开始', finance.execution.planned],
+  ] as const;
+  const directionRows: [string, string, number][] = [['#5B9367', '生活费', finance.living_expense_reserved_cents], ['#E77D79', '专项', finance.planned_funds_cents], ['#B8B8B5', '未分配', Math.max(0, finance.disposable_cents)]];
   return (
     <ScrollView contentContainerStyle={styles.financeDetailPage} showsVerticalScrollIndicator={false} style={styles.canvas}>
       <View style={styles.financeDetailNav}>
@@ -394,12 +405,12 @@ function FinanceDetailScreen({ onBack }: { onBack: () => void }) {
       <View style={styles.financeMonthRow}>
         <Pressable accessibilityLabel="选择月份" accessibilityRole="button" accessibilityState={{ expanded: isMonthMenuOpen }} onPress={() => setIsMonthMenuOpen((open) => !open)} style={({ pressed }) => [styles.financeMonthTape, pressed && styles.pressed]}>
           <View style={styles.financeMonthTapeScrap} />
-          <Text style={styles.financeMonth}>2026年{selectedMonth + 1}月</Text>
+          <Text style={styles.financeMonth}>{now.getFullYear()}年{selectedMonth + 1}月</Text>
           <MaterialCommunityIcons color="#755936" name={isMonthMenuOpen ? 'chevron-up' : 'chevron-down'} size={18} />
         </Pressable>
         {isMonthMenuOpen && (
           <View style={styles.financeMonthMenu}>
-            <Text style={styles.financeMonthMenuYear}>2026年</Text>
+            <Text style={styles.financeMonthMenuYear}>{now.getFullYear()}年</Text>
             <View style={styles.financeMonthGrid}>
               {months.map((month, index) => (
                 <Pressable key={month} accessibilityRole="button" onPress={() => { setSelectedMonth(index); setIsMonthMenuOpen(false); }} style={({ pressed }) => [styles.financeMonthOption, index === selectedMonth && styles.financeMonthOptionActive, pressed && styles.pressed]}>
@@ -415,17 +426,17 @@ function FinanceDetailScreen({ onBack }: { onBack: () => void }) {
         <TapeSticker style={styles.financeSnapshotTape} variant="check" />
         <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>本月资金快照</Text></View>
         <View style={styles.financeBalanceRow}>
-          <View style={styles.financeBalanceColumn}><Text style={styles.financeEyebrow}>生活费剩余</Text><View style={styles.financeAmountRow}><Text style={styles.financeBalance}>¥ 4,200</Text></View><Text style={styles.financeBudgetText}>预算 ¥8,000</Text><View style={styles.financeBudgetRow}><View style={styles.financeProgressTrack}><View style={styles.financeProgressFill} /></View><Text style={styles.financeProgressText}>52%</Text></View></View>
+          <View style={styles.financeBalanceColumn}><Text style={styles.financeEyebrow}>生活费剩余</Text><View style={styles.financeAmountRow}><Text style={styles.financeBalance}>{formatMoney(finance.living_expense_balance_cents)}</Text></View><Text style={styles.financeBudgetText}>预算 {formatMoney(finance.living_expense_reserved_cents)}</Text><View style={styles.financeBudgetRow}><View style={styles.financeProgressTrack}><View style={[styles.financeProgressFill, { width: `${Math.min(100, finance.living_expense_remaining_percent)}%` }]} /></View><Text style={styles.financeProgressText}>{finance.living_expense_remaining_percent}%</Text></View></View>
           <View style={styles.financeBalanceDivider} />
-          <View style={styles.financeBalanceColumn}><Text style={styles.financeEyebrow}>本月可支配结余</Text><Text style={styles.financeAvailable}>¥ 12,560</Text><Text style={styles.financeAvailableNote}>（含未分配资金）</Text></View>
+          <View style={styles.financeBalanceColumn}><Text style={styles.financeEyebrow}>本月可支配结余</Text><Text style={styles.financeAvailable}>{formatMoney(finance.disposable_cents)}</Text><Text style={styles.financeAvailableNote}>（含未分配资金）</Text></View>
         </View>
         <View style={styles.financeSnapshotDivider} />
         <View style={styles.financeMiniStats}>
-          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>月收入</Text><Text style={styles.financeMiniValue}>¥28,000</Text></View>
+          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>月收入</Text><Text style={styles.financeMiniValue}>{formatMoney(finance.total_income_cents)}</Text></View>
           <View style={styles.financeMiniDivider} />
-          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>月支出</Text><Text style={styles.financeMiniValue}>¥11,240</Text></View>
+          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>生活费已用</Text><Text style={styles.financeMiniValue}>{formatMoney(finance.living_expense_spent_cents)}</Text></View>
           <View style={styles.financeMiniDivider} />
-          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>本月贷款</Text><Text style={styles.financeMiniValue}>¥7,200</Text></View>
+          <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>专项计划</Text><Text style={styles.financeMiniValue}>{formatMoney(finance.planned_funds_cents)}</Text></View>
         </View>
       </View>
 
@@ -433,28 +444,28 @@ function FinanceDetailScreen({ onBack }: { onBack: () => void }) {
         <View style={[styles.financeHalfCard, isCompactFinance && styles.financeHalfCardCompact]}>
           <TapeSticker style={styles.financeIncomeTape} variant="beige" />
           <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>本月收支快照</Text></View>
-          {[['本月工资', '¥ 32,000'], ['其他收入', '¥ 2,300'], ['已规划资金', '¥ 20,000'], ['生活费预留', '¥ 8,000'], ['生活费剩余', '¥ 4,200']].map(([label, value], index) => <View key={label} style={styles.financeIncomeRow}><Text style={styles.financeIncomeLabel}>{label}</Text><Text style={[styles.financeIncomeValue, index === 4 && styles.financeIncomeValueGreen]}>{value}</Text></View>)}
+          {incomeRows.map(([label, value], index) => <View key={label} style={styles.financeIncomeRow}><Text style={styles.financeIncomeLabel}>{label}</Text><Text style={[styles.financeIncomeValue, index === 4 && styles.financeIncomeValueGreen]}>{formatMoney(value)}</Text></View>)}
         </View>
         <View style={[styles.financeHalfCard, isCompactFinance && styles.financeHalfCardCompact]}>
           <TapeSticker style={styles.financeDirectionTape} variant="pink" />
           <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>资金去向</Text></View>
-          <View style={styles.financeDirectionBody}><View style={styles.financeDirectionDonut}><View style={styles.financeDirectionInner}><Text style={styles.financeDirectionAmount}>¥ 42,300</Text><Text style={styles.financeDirectionLabel}>总收入</Text></View></View><View style={styles.financeDirectionLegend}>{[['#5B9367','生活费','19%'],['#6394BF','储蓄','33%'],['#E77D79','投资','31%'],['#F1BF59','专项','14%'],['#B8B8B5','其他','3%']].map(([color,label,value]) => <View key={label} style={styles.financeDirectionRow}><View style={[styles.financeDirectionDot,{backgroundColor:color}]} /><Text style={styles.financeDirectionName}>{label}</Text><Text style={styles.financeDirectionPercent}>{value}</Text></View>)}</View></View>
+          <View style={styles.financeDirectionBody}><View style={styles.financeDirectionDonut}><View style={styles.financeDirectionInner}><Text style={styles.financeDirectionAmount}>{formatMoney(finance.total_income_cents)}</Text><Text style={styles.financeDirectionLabel}>总收入</Text></View></View><View style={styles.financeDirectionLegend}>{directionRows.map(([color,label,value]) => <View key={label} style={styles.financeDirectionRow}><View style={[styles.financeDirectionDot,{backgroundColor:color}]} /><Text style={styles.financeDirectionName}>{label}</Text><Text style={styles.financeDirectionPercent}>{finance.total_income_cents ? Math.round(value / finance.total_income_cents * 100) : 0}%</Text></View>)}</View></View>
         </View>
       </View>
 
       <View style={styles.financePaperCard}>
         <View style={styles.financeCardHeading}><Text style={styles.financeCardTitle}>生活费使用趋势</Text><View style={styles.financeTrendLegend}><Text style={styles.financeTrendBudget}>− −  预算</Text><Text style={styles.financeTrendActual}>━━  实际</Text></View></View>
-        <FinanceTrendChart />
+        <FinanceTrendChart finance={finance} />
       </View>
 
       <View style={styles.financeBottomRow}>
       <View style={styles.financePlanCard}>
         <View style={styles.financeRibbon}><Text style={styles.financeRibbonText}>资金计划执行进度</Text></View>
         <View style={styles.financePlanBody}>
-          <FinanceDonut />
+          <FinanceDonut percent={finance.execution_percent} />
           <View style={styles.financeLegend}>
-            {[['#C83B3B', '已执行', '¥19,040  68%'], ['#E5DCC9', '执行中', '¥4,320  15%'], ['#B9B9B5', '未开始', '¥4,640  17%']].map(([color, label, value]) => (
-              <View key={label} style={styles.financeLegendRow}><View style={[styles.financeLegendDot, { backgroundColor: color }]} /><Text style={styles.financeLegendLabel}>{label}</Text><Text style={styles.financeLegendValue}>{value}</Text></View>
+            {statusRows.map(([color, label, value]) => (
+              <View key={label} style={styles.financeLegendRow}><View style={[styles.financeLegendDot, { backgroundColor: color }]} /><Text style={styles.financeLegendLabel}>{label}</Text><Text style={styles.financeLegendValue}>{formatMoney(value.amount_cents)}  {value.percent}%</Text></View>
             ))}
           </View>
         </View>
@@ -462,10 +473,10 @@ function FinanceDetailScreen({ onBack }: { onBack: () => void }) {
       <View style={styles.financeProjectsCard}>
       <View style={styles.financeProjectsHeading}><Text style={styles.financeCardTitle}>专项资金项目</Text></View>
       <ScrollView contentContainerStyle={styles.financeFundList} horizontal showsHorizontalScrollIndicator={false}>
-        {financeFunds.map((fund) => (
+        {finance.fund_plans.map((fund, index) => (
           <View key={fund.title} style={[styles.financeFundCard, { width: financeFundCardWidth }]}>
-            <MaterialCommunityIcons color={fund.color} name={fund.icon} size={21} />
-            <Text style={styles.financeFundTitle}>{fund.title}</Text><Text numberOfLines={1} style={styles.financeFundAmount}>{fund.amount}</Text><Text numberOfLines={1} style={styles.financeFundSaved}>{fund.saved}</Text><View style={styles.financeFundTrack}><View style={[styles.financeFundFill,{width: fund.progress}]} /></View><Text style={styles.financeFundProgress}>{fund.progress}</Text>
+            <MaterialCommunityIcons color={financeFundColors[index % financeFundColors.length]} name={financeFundIcons[index % financeFundIcons.length]} size={21} />
+            <Text style={styles.financeFundTitle}>{fund.title}</Text><Text numberOfLines={1} style={styles.financeFundAmount}>{formatMoney(fund.planned_cents)}</Text><Text numberOfLines={1} style={styles.financeFundSaved}>已执行 {formatMoney(fund.executed_cents)}</Text><View style={styles.financeFundTrack}><View style={[styles.financeFundFill,{width: `${fund.planned_cents ? Math.min(100, Math.round(fund.executed_cents / fund.planned_cents * 100)) : 0}%`}]} /></View><Text style={styles.financeFundProgress}>{fund.status}</Text>
           </View>
         ))}
       </ScrollView>
@@ -547,7 +558,7 @@ function PokerDetailScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-function JournalScreen({ sessions }: { sessions: TennisSession[] }) {
+function JournalScreen({ financeStates, sessions }: { financeStates: MonthlyFinanceState[]; sessions: TennisSession[] }) {
   const [isTennisOpen, setIsTennisOpen] = useState(false);
   const [isFinanceOpen, setIsFinanceOpen] = useState(false);
   const [isPokerOpen, setIsPokerOpen] = useState(false);
@@ -560,7 +571,7 @@ function JournalScreen({ sessions }: { sessions: TennisSession[] }) {
     });
     return () => subscription.remove();
   }, [isFinanceOpen, isPokerOpen]);
-  if (isFinanceOpen) return <FinanceDetailScreen onBack={() => setIsFinanceOpen(false)} />;
+  if (isFinanceOpen) return <FinanceDetailScreen financeStates={financeStates} onBack={() => setIsFinanceOpen(false)} />;
   if (isTennisOpen) return <TennisDetailScreen onBack={() => setIsTennisOpen(false)} sessions={sessions} />;
   if (isPokerOpen) return <PokerDetailScreen onBack={() => setIsPokerOpen(false)} />;
 
@@ -748,7 +759,7 @@ function MoonConversation({ conversationMessages, isKeyboardVisible, message, on
   );
 }
 
-function MoonScreen({ onSessionRecorded }: { onSessionRecorded: (session: TennisSession) => void }) {
+function MoonScreen({ onFinanceUpdated, onSessionRecorded }: { onFinanceUpdated: (state: MonthlyFinanceState) => void; onSessionRecorded: (session: TennisSession) => void }) {
   const [message, setMessage] = useState('');
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [isConversationOpen, setIsConversationOpen] = useState(false);
@@ -770,6 +781,25 @@ function MoonScreen({ onSessionRecorded }: { onSessionRecorded: (session: Tennis
     setIsConversationOpen(true);
     setMessage('');
     setConversationMessages((current) => [...current, { id: `user-${Date.now()}`, role: 'user', text }]);
+    const financeParsed = parseFinanceMessage(text);
+    if (financeParsed.ok) {
+      setIsSending(true);
+      try {
+        const state = await financeRepository.execute(financeParsed.action);
+        onFinanceUpdated(state);
+        setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: financeParsed.confirmation }]);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : '请稍后再试。';
+        setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: `这次没有保存成功：${detail}` }]);
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
+    if (/(工资|薪资|其他收入|生活费|专项|基金)/.test(text)) {
+      setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: financeParsed.message }]);
+      return;
+    }
     const parsed = parseTennisMessage(text);
     if (!parsed.ok) {
       setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: parsed.message }]);
@@ -875,6 +905,7 @@ export default function App() {
   const [isComplete, setIsComplete] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [tennisSessions, setTennisSessions] = useState<TennisSession[]>([]);
+  const [financeStates, setFinanceStates] = useState<MonthlyFinanceState[]>([]);
 
   useEffect(() => {
     Promise.all([
@@ -895,7 +926,12 @@ export default function App() {
 
   useEffect(() => {
     tennisRepository.load().then(setTennisSessions).catch(() => undefined);
+    financeRepository.loadAll().then(setFinanceStates).catch(() => undefined);
   }, []);
+
+  function updateFinanceState(next: MonthlyFinanceState) {
+    setFinanceStates((current) => [...current.filter((state) => state.month !== next.month), next]);
+  }
 
   async function completeHandoff() {
     setIsComplete(true);
@@ -944,10 +980,10 @@ export default function App() {
             )}
           </Tab.Screen>
           <Tab.Screen name="Journal">
-            {() => <JournalScreen sessions={tennisSessions} />}
+            {() => <JournalScreen financeStates={financeStates} sessions={tennisSessions} />}
           </Tab.Screen>
           <Tab.Screen name="Moon">
-            {() => <MoonScreen onSessionRecorded={(session) => setTennisSessions((current) => [...current.filter((item) => item.id !== session.id), session])} />}
+            {() => <MoonScreen onFinanceUpdated={updateFinanceState} onSessionRecorded={(session) => setTennisSessions((current) => [...current.filter((item) => item.id !== session.id), session])} />}
           </Tab.Screen>
         </Tab.Navigator>
       </NavigationContainer>

@@ -12,13 +12,15 @@
 - Moon can create a titled local handoff and send it directly to Days.
 - Moon Chat can parse reliable Tennis entries, validate them in a deterministic action layer, persist each session, and immediately update the Tennis heatmap from same-day totals.
 - Tennis uses Supabase when configured and keeps a local cache for offline reads; without Supabase configuration it runs in explicit local-persistence mode.
+- Moon Chat accepts deterministic Finance updates for monthly salary/other income, living-expense reservation and balance checkpoints, and fund-plan allocation/status.
+- Finance month state is persisted on-device. Correcting salary replaces the value for that month, same-month balance checkpoints append, and every Finance Detail widget derives from the same stored state.
 - The approved Days home-screen UI uses transparent torn-paper textures, dried botanical details, torn grid tape, and native controls.
 - The approved Moon home screen uses a layered greeting note, suggested questions, a keyboard-safe composer, and a fixed icon-only bottom navigation.
 
 ## Not included
 
 - Remote Tennis persistence until the Supabase setup below is completed.
-- DeepSeek or any other AI provider. The deterministic Tennis parser is the v0.1 language layer; a future model must return the same proposal shape and never receive database credentials.
+- DeepSeek or any other AI provider. The deterministic Tennis and Finance parsers are the v0.1 language layer; a future model must return the same proposal shapes and never receive database credentials.
 - Remote push or deep links.
 - Final Journal page design.
 - Moon conversation view and real assistant responses.
