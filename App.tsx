@@ -12,6 +12,7 @@ import {
   ImageBackground,
   Keyboard,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -474,19 +475,94 @@ function FinanceDetailScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
+type PokerReview = { title: string; amount: number; content: string };
+
+const pokerSessions = [
+  { date: '08.16', venue: '南山园区', amount: 1280 },
+  { date: '08.09', venue: '福田园区', amount: -460 },
+  { date: '07.27', venue: '南山园区', amount: 920 },
+  { date: '07.13', venue: '宝安园区', amount: -380 },
+] as const;
+
+const pokerReviews: PokerReview[] = [
+  { title: '河牌圈太着急了', amount: -460, content: '转牌已经感受到对手范围很强，河牌仍然用边缘成牌跟了大注。这里应该停下来重新数一遍价值组合，给自己多十秒再决定。' },
+  { title: '那手诈唬抓得不错', amount: 680, content: '对手翻牌和转牌的下注尺度不连贯，河牌的超池下注更像极化诈唬。按现场信息做了跟注，判断是对的。' },
+  { title: '小盲位不要硬撑', amount: -380, content: '小盲位用弱同花连张跟注，翻后没有位置又连续支付。以后这类起手牌面对加注直接弃牌，把筹码留给更清楚的机会。' },
+] as const;
+
+function PokerAmount({ amount, style }: { amount: number; style?: ComponentProps<typeof Text>['style'] }) {
+  return <Text style={[amount < 0 ? styles.pokerLoss : styles.pokerProfit, style]}>{amount > 0 ? '+' : '−'}{Math.abs(amount).toLocaleString('zh-CN')}</Text>;
+}
+
+function PokerDetailScreen({ onBack }: { onBack: () => void }) {
+  const [selectedReview, setSelectedReview] = useState<PokerReview | null>(null);
+  const total = pokerSessions.reduce((sum, session) => sum + session.amount, 0);
+
+  return (
+    <View style={styles.pokerScreen}>
+      <ScrollView contentContainerStyle={styles.pokerPage} showsVerticalScrollIndicator={false} style={styles.canvas}>
+        <View style={styles.pokerNav}>
+          <Pressable accessibilityLabel="返回 Journal" hitSlop={12} onPress={onBack} style={({ pressed }) => [styles.tennisBackButton, pressed && styles.pressed]}>
+            <Image resizeMode="contain" source={require('./assets/back-icon.png')} style={styles.tennisBackIcon} />
+          </Pressable>
+          <Text style={styles.pokerNavTitle}>德州扑克</Text>
+          <View style={styles.pokerNavSpacer} />
+        </View>
+
+        <View style={styles.pokerRangeRow}>
+          <Text style={styles.pokerRangeLabel}>全部时间</Text>
+          <View style={styles.pokerRangeRule} />
+          <Text style={styles.pokerRangeNote}>ALL RECORDS</Text>
+        </View>
+
+        <View style={styles.pokerStats}>
+          <View style={styles.pokerStatBlock}><Text style={styles.pokerStatLabel}>总收益</Text><PokerAmount amount={total} style={styles.pokerStatValue} /><Text style={styles.pokerStatUnit}>元</Text></View>
+          <View style={styles.pokerStatDivider} />
+          <View style={styles.pokerStatBlock}><Text style={styles.pokerStatLabel}>总场次</Text><Text style={styles.pokerCount}>{pokerSessions.length}</Text><Text style={styles.pokerStatUnit}>场</Text></View>
+        </View>
+
+        <View style={styles.pokerSection}>
+          <Text style={styles.pokerSectionTitle}>数据</Text>
+          <View style={styles.pokerTableHeader}><Text style={[styles.pokerTableHead, styles.pokerDateColumn]}>日期</Text><Text style={[styles.pokerTableHead, styles.pokerVenueColumn]}>园区</Text><Text style={[styles.pokerTableHead, styles.pokerAmountColumn]}>盈亏（元）</Text></View>
+          {pokerSessions.map((session) => <View key={`${session.date}-${session.venue}`} style={styles.pokerTableRow}><Text style={[styles.pokerTableText, styles.pokerDateColumn]}>{session.date}</Text><Text style={[styles.pokerTableText, styles.pokerVenueColumn]}>{session.venue}</Text><PokerAmount amount={session.amount} style={[styles.pokerTableText, styles.pokerAmountColumn]} /></View>)}
+        </View>
+
+        <View style={styles.pokerSection}>
+          <Text style={styles.pokerSectionTitle}>复盘</Text>
+          {pokerReviews.map((review) => <Pressable key={review.title} accessibilityLabel={`查看复盘：${review.title}`} onPress={() => setSelectedReview(review)} style={({ pressed }) => [styles.pokerReviewRow, pressed && styles.pokerReviewPressed]}><Text numberOfLines={1} style={styles.pokerReviewTitle}>{review.title}</Text><PokerAmount amount={review.amount} style={styles.pokerReviewAmount} /></Pressable>)}
+        </View>
+      </ScrollView>
+
+      <Modal animationType="fade" onRequestClose={() => setSelectedReview(null)} transparent visible={selectedReview !== null}>
+        <Pressable accessibilityLabel="点击背景关闭复盘" onPress={() => setSelectedReview(null)} style={styles.pokerOverlay}>
+          <Pressable accessibilityRole="summary" onPress={(event) => event.stopPropagation()} style={styles.pokerPopup}>
+            <Text style={styles.pokerPopupText}>{selectedReview?.content}</Text>
+            <Pressable accessibilityLabel="关闭复盘" accessibilityRole="button" hitSlop={10} onPress={() => setSelectedReview(null)} style={({ pressed }) => [styles.pokerPopupClose, pressed && styles.pressed]}>
+              <Text style={styles.pokerPopupCloseText}>关闭</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
 function JournalScreen({ sessions }: { sessions: TennisSession[] }) {
   const [isTennisOpen, setIsTennisOpen] = useState(false);
   const [isFinanceOpen, setIsFinanceOpen] = useState(false);
+  const [isPokerOpen, setIsPokerOpen] = useState(false);
   useEffect(() => {
-    if (!isFinanceOpen) return undefined;
+    if (!isFinanceOpen && !isPokerOpen) return undefined;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setIsFinanceOpen(false);
+      if (isFinanceOpen) setIsFinanceOpen(false);
+      if (isPokerOpen) setIsPokerOpen(false);
       return true;
     });
     return () => subscription.remove();
-  }, [isFinanceOpen]);
+  }, [isFinanceOpen, isPokerOpen]);
   if (isFinanceOpen) return <FinanceDetailScreen onBack={() => setIsFinanceOpen(false)} />;
   if (isTennisOpen) return <TennisDetailScreen onBack={() => setIsTennisOpen(false)} sessions={sessions} />;
+  if (isPokerOpen) return <PokerDetailScreen onBack={() => setIsPokerOpen(false)} />;
 
   return (
     <ScrollView contentContainerStyle={styles.journalPage} showsVerticalScrollIndicator={false} style={styles.canvas}>
@@ -543,12 +619,12 @@ function JournalScreen({ sessions }: { sessions: TennisSession[] }) {
         <View style={styles.journalRecordMeta}><Text style={styles.journalRecordDetail}>驱虫 / 洗澡 / 体检</Text><Text style={styles.journalRecordDetail}>下次：8月1日（外驱）</Text></View><Text style={styles.journalRecordChevron}>›</Text>
       </View>
       <View style={styles.journalSectionHeading}><MaterialCommunityIcons color="#24211D" name="star-outline" size={28} /><Text style={styles.journalSectionTitle}>其他记录</Text><View style={styles.journalSectionRule} /><Text style={styles.journalSectionMore}>查看更多  ›</Text></View>
-      <View style={styles.journalRecordRow}>
+      <Pressable accessibilityLabel="打开德州扑克记录" onPress={() => setIsPokerOpen(true)} style={({ pressed }) => [styles.journalRecordRow, pressed && styles.pressed]}>
         <Image resizeMode="stretch" source={require('./assets/calendar-tape.png')} style={styles.pokerTape} />
         <View style={[styles.journalRecordIcon, { backgroundColor: '#F0E5D8' }]}><MaterialCommunityIcons color="#302B25" name="cards-spade-outline" size={32} /></View>
         <View style={styles.journalRecordCopy}><Text style={styles.journalRecordTitle}>德州扑克  <Text style={styles.journalRecording}>记录中</Text></Text><Text style={styles.journalRecordDetail}>每场结果 · 收益统计</Text></View>
         <View style={styles.journalRecordMeta}><Text style={styles.journalRecordDetail}>最近一场：+609 元</Text><Text style={styles.journalRecordDetail}>最近半年：+2,843 元</Text></View><Text style={styles.journalRecordChevron}>›</Text>
-      </View>
+      </Pressable>
       <Pressable style={({ pressed }) => [styles.addJournalRecord, pressed && styles.pressed]}><View style={styles.addJournalCircle}><Text style={styles.addJournalPlus}>＋</Text></View><View><Text style={styles.addJournalTitle}>添加新记录</Text><Text style={styles.addJournalDetail}>记录更多生活瞬间</Text></View></Pressable>
     </ScrollView>
   );
@@ -1093,6 +1169,42 @@ const styles = StyleSheet.create({
   financeFundTrack: { width: '86%', height: 3, backgroundColor: '#DED0BC', borderRadius: 2, marginTop: 3, overflow: 'hidden' },
   financeFundFill: { height: '100%', backgroundColor: '#A66E4B' },
   financeFundProgress: { color: '#8C6A40', fontSize: 8, fontWeight: '700', marginTop: 3 },
+  pokerScreen: { flex: 1, backgroundColor: '#FAF7F0' },
+  pokerPage: { flexGrow: 1, paddingBottom: 106, paddingHorizontal: 20, paddingTop: 48 },
+  pokerNav: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 },
+  pokerNavTitle: { position: 'absolute', left: 52, right: 52, color: '#1A1815', fontFamily: 'serif', fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  pokerNavSpacer: { width: 38 },
+  pokerRangeRow: { height: 44, flexDirection: 'row', alignItems: 'center' },
+  pokerRangeLabel: { color: '#6A4B33', fontFamily: 'serif', fontSize: 14, fontWeight: '800' },
+  pokerRangeRule: { flex: 1, height: 1, backgroundColor: '#D7C9B9', marginHorizontal: 12 },
+  pokerRangeNote: { color: '#A89B8D', fontFamily: 'serif', fontSize: 8, letterSpacing: 1.4 },
+  pokerStats: { height: 91, flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,253,249,0.78)', marginBottom: 18, paddingHorizontal: 12 },
+  pokerStatBlock: { flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center' },
+  pokerStatDivider: { width: 1, height: 46, backgroundColor: '#DED3C6' },
+  pokerStatLabel: { position: 'absolute', top: -19, color: '#83796F', fontFamily: 'serif', fontSize: 10, fontWeight: '600' },
+  pokerStatValue: { fontFamily: 'serif', fontSize: 25, fontWeight: '800' },
+  pokerCount: { color: '#29251F', fontFamily: 'serif', fontSize: 25, fontWeight: '800' },
+  pokerStatUnit: { color: '#756B61', fontFamily: 'serif', fontSize: 9, fontWeight: '700', marginLeft: 5 },
+  pokerSection: { marginBottom: 18 },
+  pokerSectionTitle: { color: '#25211D', fontFamily: 'serif', fontSize: 16, fontWeight: '800', marginBottom: 9 },
+  pokerTableHeader: { height: 30, flexDirection: 'row', alignItems: 'center', borderBottomColor: '#BFB1A1', borderBottomWidth: 1, borderTopColor: '#D8CEC2', borderTopWidth: 1 },
+  pokerTableHead: { color: '#887C70', fontFamily: 'serif', fontSize: 9, fontWeight: '700' },
+  pokerTableRow: { height: 34, flexDirection: 'row', alignItems: 'center', borderBottomColor: '#E3DAD0', borderBottomWidth: 0.7 },
+  pokerTableText: { color: '#3A3530', fontFamily: 'serif', fontSize: 11, fontWeight: '600' },
+  pokerDateColumn: { width: '25%' },
+  pokerVenueColumn: { width: '43%' },
+  pokerAmountColumn: { width: '32%', textAlign: 'right' },
+  pokerProfit: { color: '#B84139', fontFamily: 'serif', fontWeight: '800' },
+  pokerLoss: { color: '#3F7C53', fontFamily: 'serif', fontWeight: '800' },
+  pokerReviewRow: { minHeight: 42, flexDirection: 'row', alignItems: 'center', borderBottomColor: '#DED4C8', borderBottomWidth: 0.7, paddingHorizontal: 2 },
+  pokerReviewPressed: { backgroundColor: 'rgba(229,216,197,0.32)' },
+  pokerReviewTitle: { flex: 1, color: '#302B26', fontFamily: 'serif', fontSize: 12, fontWeight: '600', paddingRight: 12 },
+  pokerReviewAmount: { width: 70, fontSize: 12, textAlign: 'right' },
+  pokerOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(25,22,19,0.58)', paddingHorizontal: 28 },
+  pokerPopup: { width: '100%', maxWidth: 390, backgroundColor: '#FFFDF8', borderColor: '#D7CABC', borderWidth: 0.7, paddingBottom: 23, paddingHorizontal: 22, paddingTop: 24, shadowColor: '#1A1714', shadowOffset: { width: 0, height: 9 }, shadowOpacity: 0.25, shadowRadius: 18, elevation: 12 },
+  pokerPopupText: { color: '#302B26', fontFamily: 'serif', fontSize: 14, lineHeight: 24 },
+  pokerPopupClose: { alignSelf: 'flex-end', marginTop: 19, paddingHorizontal: 2, paddingVertical: 3 },
+  pokerPopupCloseText: { color: '#7C5D47', fontFamily: 'serif', fontSize: 13, fontWeight: '800' },
   journalPage: { flexGrow: 1, paddingHorizontal: 16, paddingBottom: 112, paddingTop: 66 },
   journalHero: { height: 125, marginHorizontal: 3 },
   journalTitleRow: { flexDirection: 'row', alignItems: 'center' },
