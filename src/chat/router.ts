@@ -20,7 +20,8 @@ export function routeMoonMessage(text: string, context: MoonRoutingContext): Moo
   if (isFinance) return 'finance';
   if (isTennis) return 'tennis';
 
-  // Only Finance currently supports multi-turn context. Explicit Tennis always wins above.
-  if (context.financePlanningActive || context.hasPendingFinanceProposal) return 'finance';
+  // Conversation state must never become a catch-all domain signal. Follow-up Finance
+  // messages still route through explicit cues such as "工资不是…".
+  void context;
   return 'unknown';
 }

@@ -13,11 +13,19 @@ test('tennis session routes to tennis', () => {
 });
 
 test('ambiguous generic message does not enter a mutating domain', () => {
-  assert.equal(routeMoonMessage('今天心情不错', idle), 'unknown');
+  assert.equal(routeMoonMessage('今天记录一下。', idle), 'unknown');
+});
+
+test('ambiguous generic message stays non-mutating during active finance state', () => {
+  assert.equal(routeMoonMessage('今天记录一下。', { financePlanningActive: true, hasPendingFinanceProposal: true }), 'unknown');
 });
 
 test('finance message never routes to tennis clarification', () => {
   assert.notEqual(routeMoonMessage('工资到账 31800', idle), 'tennis');
+});
+
+test('finance correction phrase routes to finance', () => {
+  assert.equal(routeMoonMessage('等等，工资不是31800，是32000。', idle), 'finance');
 });
 
 test('explicit tennis intent is not polluted by active finance context', () => {

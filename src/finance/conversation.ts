@@ -7,6 +7,12 @@ export type FinancePlanningResponse =
   | { kind: 'clarification'; reply: string }
   | { kind: 'proposal'; reply: string; proposal: FinanceProposal };
 
+type FunctionErrorLike = Error & { context?: unknown };
+type FunctionErrorResponse = {
+  status: number;
+  clone: () => { json: () => Promise<unknown> };
+};
+
 const ACTION_TYPES = new Set<FinanceAction['type']>([
   'set_salary', 'set_other_income', 'set_living_expense_reserved',
   'add_living_expense_checkpoint', 'upsert_fund_plan', 'set_fund_plan_status',
@@ -72,6 +78,36 @@ export function formatFinanceProposal(proposal: FinanceProposal): string {
   return `待更新 ${proposal.month}：\n${lines.map((line) => `• ${line}`).join('\n')}\n\n以上内容尚未写入。请回复“确认执行”后更新。`;
 }
 
+function safeDiagnosticMessage(status: number, code?: string, upstreamStatus?: number): string {
+  if (status === 401) return '财务服务鉴权失败 [FINANCE_FUNCTION_401]。';
+  if (status === 404) return '财务服务尚未部署或名称不匹配 [FINANCE_FUNCTION_404]。';
+  if (code === 'UPSTREAM_HTTP') return `财务模型服务返回错误 [FINANCE_UPSTREAM_${upstreamStatus ?? 'HTTP'}]。`;
+  if (code === 'UPSTREAM_TIMEOUT') return '财务模型服务超时 [FINANCE_UPSTREAM_TIMEOUT]。';
+  if (code === 'UPSTREAM_NETWORK') return '财务模型服务网络失败 [FINANCE_UPSTREAM_NETWORK]。';
+  if (code === 'UPSTREAM_INVALID_JSON') return '财务模型响应无法解析 [FINANCE_UPSTREAM_INVALID_JSON]。';
+  if (code === 'UPSTREAM_SCHEMA_INVALID') return '财务模型响应格式无效 [FINANCE_MODEL_SCHEMA_INVALID]。';
+  return `财务服务请求失败 [FINANCE_FUNCTION_${status || 500}]。`;
+}
+
+export async function normalizeFinancePlanningError(error: unknown): Promise<Error> {
+  const candidate = error as FunctionErrorLike;
+  const context = candidate?.context as Partial<FunctionErrorResponse> | undefined;
+  const response = context && typeof context.status === 'number' && typeof context.clone === 'function'
+    ? context as FunctionErrorResponse
+    : null;
+  if (!response) return error instanceof Error ? error : new Error('财务服务请求失败 [FINANCE_CLIENT_UNKNOWN]。');
+  let payload: Record<string, unknown> = {};
+  try {
+    const value: unknown = await response.clone().json();
+    if (isRecord(value)) payload = value;
+  } catch {
+    // HTTP status is still actionable when a gateway returns a non-JSON body.
+  }
+  const code = typeof payload.code === 'string' ? payload.code : undefined;
+  const upstreamStatus = typeof payload.upstream_status === 'number' ? payload.upstream_status : undefined;
+  return new Error(safeDiagnosticMessage(response.status, code, upstreamStatus));
+}
+
 export async function requestFinancePlanning(input: {
   message: string;
   month: string;
@@ -84,7 +120,7 @@ export async function requestFinancePlanning(input: {
   const { data, error } = await supabase.functions.invoke('finance-planning', {
     body: { message: input.message, month: input.month, finance_state: input.financeState, turns: input.turns.slice(-8) },
   });
-  if (error) throw error;
+  if (error) throw await normalizeFinancePlanningError(error);
   const parsed = parseFinancePlanningResponse(data);
   if (!parsed) throw new Error('Moon 返回了无效的财务计划，未执行任何更新。');
   return parsed;

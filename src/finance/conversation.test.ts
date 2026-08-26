@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyFinanceActions } from './actions';
-import { formatFinanceProposal, isExplicitFinanceConfirmation, parseFinancePlanningResponse } from './conversation';
+import { formatFinanceProposal, isExplicitFinanceConfirmation, normalizeFinancePlanningError, parseFinancePlanningResponse } from './conversation';
 
 test('only explicit confirmation phrases authorize a pending proposal', () => {
   assert.equal(isExplicitFinanceConfirmation('确认执行'), true);
@@ -28,6 +28,31 @@ test('ambiguous model result can only be a non-mutating clarification', () => {
   assert.deepEqual(parseFinancePlanningResponse({ kind: 'clarification', reply: '这笔 31800 是本月工资到账金额吗？' }), {
     kind: 'clarification', reply: '这笔 31800 是本月工资到账金额吗？',
   });
+});
+
+test('function 404 retains a safe deploy diagnostic', async () => {
+  const source = Object.assign(new Error('Edge Function returned a non-2xx status code'), {
+    context: new Response(JSON.stringify({ code: 'NOT_FOUND', message: 'Requested function was not found' }), { status: 404 }),
+  });
+  const error = await normalizeFinancePlanningError(source);
+  assert.match(error.message, /FINANCE_FUNCTION_404/);
+  assert.doesNotMatch(error.message, /Requested function/);
+});
+
+test('React Native response-like context is accepted without instanceof Response', async () => {
+  const source = Object.assign(new Error('Edge Function returned a non-2xx status code'), {
+    context: { status: 404, clone: () => ({ json: async () => ({ code: 'NOT_FOUND' }) }) },
+  });
+  const error = await normalizeFinancePlanningError(source);
+  assert.match(error.message, /FINANCE_FUNCTION_404/);
+});
+
+test('upstream model status is distinguishable without exposing its response body', async () => {
+  const source = Object.assign(new Error('failed'), {
+    context: new Response(JSON.stringify({ code: 'UPSTREAM_HTTP', upstream_status: 429 }), { status: 502 }),
+  });
+  const error = await normalizeFinancePlanningError(source);
+  assert.match(error.message, /FINANCE_UPSTREAM_429/);
 });
 
 test('confirmed batch replaces same-month salary and applies one coherent proposal', () => {
