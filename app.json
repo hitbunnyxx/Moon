@@ -24,6 +24,18 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "3fe50218-f327-47db-af05-1e2318828cb8"
+      }
+    },
+    "owner": "joannzyxiao",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3fe50218-f327-47db-af05-1e2318828cb8"
     }
   }
 }
