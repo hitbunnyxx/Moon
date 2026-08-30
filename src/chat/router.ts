@@ -1,8 +1,8 @@
 export type MoonDomain = 'finance' | 'tennis' | 'unknown';
+export type ActiveMoonDomain = Exclude<MoonDomain, 'unknown'> | null;
 
 export type MoonRoutingContext = {
-  financePlanningActive: boolean;
-  hasPendingFinanceProposal: boolean;
+  activeDomain: ActiveMoonDomain;
 };
 
 const FINANCE_INTENT = /(工资|薪资|发薪|到账|收入|生活费|预算|余额|还剩|专项|基金|车险|资金|财务)/;
@@ -20,8 +20,11 @@ export function routeMoonMessage(text: string, context: MoonRoutingContext): Moo
   if (isFinance) return 'finance';
   if (isTennis) return 'tennis';
 
-  // Conversation state must never become a catch-all domain signal. Follow-up Finance
-  // messages still route through explicit cues such as "工资不是…".
-  void context;
-  return 'unknown';
+  // Once the user has entered a controlled workflow, short follow-ups belong to that
+  // workflow until an explicit cue switches domains or the client clears the thread.
+  return context.activeDomain ?? 'unknown';
+}
+
+export function isExplicitThreadCancellation(text: string): boolean {
+  return /^(取消|取消这次|算了|不用了|结束|退出)[。！!\s]*$/.test(text.trim());
 }

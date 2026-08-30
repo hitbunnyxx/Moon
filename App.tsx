@@ -23,7 +23,8 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { routeMoonMessage } from './src/chat/router';
+import { isExplicitThreadCancellation, routeMoonMessage } from './src/chat/router';
+import type { ActiveMoonDomain } from './src/chat/router';
 import { createEmptyFinanceMonth } from './src/finance/actions';
 import {
   compactFinanceState,
@@ -773,7 +774,7 @@ function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { fi
   const [isConversationOpen, setIsConversationOpen] = useState(false);
   const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
   const [isSending, setIsSending] = useState(false);
-  const [isFinancePlanningActive, setIsFinancePlanningActive] = useState(false);
+  const [activeDomain, setActiveDomain] = useState<ActiveMoonDomain>(null);
   const [pendingFinanceProposal, setPendingFinanceProposal] = useState<FinanceProposal | null>(null);
 
   useEffect(() => {
@@ -793,12 +794,22 @@ function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { fi
     const userMessage: ConversationMessage = { id: `user-${Date.now()}`, role: 'user', text };
     const priorMessages = conversationMessages;
     setConversationMessages((current) => [...current, userMessage]);
+    if (activeDomain && isExplicitThreadCancellation(text)) {
+      setActiveDomain(null);
+      setPendingFinanceProposal(null);
+      setConversationMessages((current) => [...current, {
+        id: `assistant-${Date.now()}`,
+        role: 'assistant',
+        text: '好的，这次记录已取消，没有写入任何数据。',
+      }]);
+      return;
+    }
     if (pendingFinanceProposal && isExplicitFinanceConfirmation(text)) {
       setIsSending(true);
       try {
         const state = await financeRepository.executeMany(pendingFinanceProposal.actions);
         onFinanceUpdated(state);
-        setIsFinancePlanningActive(false);
+        setActiveDomain(null);
         setPendingFinanceProposal(null);
         setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: `${state.month} 的财务计划已更新，Finance Detail 已同步。` }]);
       } catch (error) {
@@ -809,13 +820,10 @@ function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { fi
       }
       return;
     }
-    const domain = routeMoonMessage(text, {
-      financePlanningActive: isFinancePlanningActive,
-      hasPendingFinanceProposal: pendingFinanceProposal !== null,
-    });
+    const domain = routeMoonMessage(text, { activeDomain });
     if (domain === 'finance') {
       setIsSending(true);
-      setIsFinancePlanningActive(true);
+      setActiveDomain('finance');
       setPendingFinanceProposal(null);
       try {
         const month = pendingFinanceProposal?.month ?? currentLocalMonth();
@@ -844,6 +852,8 @@ function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { fi
       }]);
       return;
     }
+    setActiveDomain('tennis');
+    setPendingFinanceProposal(null);
     const parsed = parseTennisMessage(text);
     if (!parsed.ok) {
       setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: parsed.message }]);
@@ -857,6 +867,7 @@ function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { fi
         return;
       }
       onSessionRecorded(result.session);
+      setActiveDomain(null);
       const hours = result.session.duration_minutes / 60;
       const duration = Number.isInteger(hours) ? `${hours} 小时` : `${result.session.duration_minutes} 分钟`;
       const day = result.session.session_date === toLocalDateString(new Date()) ? '今天' : result.session.session_date;
