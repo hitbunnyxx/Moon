@@ -33,10 +33,13 @@ import {
   isExplicitFinanceConfirmation,
   requestFinancePlanning,
   type FinanceProposal,
+  validateFinanceProposalAgainstState,
 } from './src/finance/conversation';
 import { deriveFinanceView } from './src/finance/derive';
 import { financeRepository } from './src/finance/repository';
 import type { FinanceViewModel, MonthlyFinanceState } from './src/finance/types';
+import { pokerRepository } from './src/poker/repository';
+import type { PokerEntry } from './src/poker/types';
 import { aggregateMinutesByDate, heatLevelForMinutes, recordTennisSession } from './src/tennis/actions';
 import { toLocalDateString } from './src/tennis/date';
 import { parseTennisMessage } from './src/tennis/parser';
@@ -480,12 +483,22 @@ function FinanceDetailScreen({ financeStates, onBack }: { financeStates: Monthly
         </View>
       </View>
       <View style={styles.financeProjectsCard}>
-      <View style={styles.financeProjectsHeading}><Text style={styles.financeCardTitle}>专项资金项目</Text></View>
+      <View style={styles.financeProjectsHeading}><Text style={styles.financeCardTitle}>专项资金与固定责任</Text></View>
       <ScrollView contentContainerStyle={styles.financeFundList} horizontal showsHorizontalScrollIndicator={false}>
         {finance.fund_plans.map((fund, index) => (
           <View key={fund.title} style={[styles.financeFundCard, { width: financeFundCardWidth }]}>
             <MaterialCommunityIcons color={financeFundColors[index % financeFundColors.length]} name={financeFundIcons[index % financeFundIcons.length]} size={21} />
             <Text style={styles.financeFundTitle}>{fund.title}</Text><Text numberOfLines={1} style={styles.financeFundAmount}>{formatMoney(fund.planned_cents)}</Text><Text numberOfLines={1} style={styles.financeFundSaved}>已执行 {formatMoney(fund.executed_cents)}</Text><View style={styles.financeFundTrack}><View style={[styles.financeFundFill,{width: `${fund.planned_cents ? Math.min(100, Math.round(fund.executed_cents / fund.planned_cents * 100)) : 0}%`}]} /></View><Text style={styles.financeFundProgress}>{fund.status}</Text>
+          </View>
+        ))}
+        {finance.obligations.map((obligation, index) => (
+          <View key={obligation.id} style={[styles.financeFundCard, { width: financeFundCardWidth }]}>
+            <MaterialCommunityIcons color={financeFundColors[(finance.fund_plans.length + index) % financeFundColors.length]} name="calendar-check-outline" size={21} />
+            <Text style={styles.financeFundTitle}>{obligation.title}</Text>
+            <Text numberOfLines={1} style={styles.financeFundAmount}>{obligation.execution?.amount_cents === undefined ? '金额未知' : formatMoney(obligation.execution.amount_cents)}</Text>
+            <Text numberOfLines={1} style={styles.financeFundSaved}>{obligation.cadence === 'monthly' ? '每月' : obligation.cadence === 'annual' ? '每年' : '周期性'}</Text>
+            <View style={styles.financeFundTrack}><View style={[styles.financeFundFill, { width: obligation.execution?.status === 'completed' ? '100%' : '0%' }]} /></View>
+            <Text style={styles.financeFundProgress}>{obligation.execution?.status === 'completed' ? '本期已完成' : '本期待处理'}</Text>
           </View>
         ))}
       </ScrollView>
@@ -497,13 +510,6 @@ function FinanceDetailScreen({ financeStates, onBack }: { financeStates: Monthly
 
 type PokerReview = { title: string; amount: number; content: string };
 
-const pokerSessions = [
-  { date: '08.16', venue: '南山园区', amount: 1280 },
-  { date: '08.09', venue: '福田园区', amount: -460 },
-  { date: '07.27', venue: '南山园区', amount: 920 },
-  { date: '07.13', venue: '宝安园区', amount: -380 },
-] as const;
-
 const pokerReviews: PokerReview[] = [
   { title: '河牌圈太着急了', amount: -460, content: '转牌已经感受到对手范围很强，河牌仍然用边缘成牌跟了大注。这里应该停下来重新数一遍价值组合，给自己多十秒再决定。' },
   { title: '那手诈唬抓得不错', amount: 680, content: '对手翻牌和转牌的下注尺度不连贯，河牌的超池下注更像极化诈唬。按现场信息做了跟注，判断是对的。' },
@@ -511,12 +517,14 @@ const pokerReviews: PokerReview[] = [
 ] as const;
 
 function PokerAmount({ amount, style }: { amount: number; style?: ComponentProps<typeof Text>['style'] }) {
-  return <Text style={[amount < 0 ? styles.pokerLoss : styles.pokerProfit, style]}>{amount > 0 ? '+' : '−'}{Math.abs(amount).toLocaleString('zh-CN')}</Text>;
+  return <Text style={[amount < 0 ? styles.pokerLoss : styles.pokerProfit, style]}>{amount > 0 ? '+' : '−'}{Math.abs(amount).toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</Text>;
 }
 
-function PokerDetailScreen({ onBack }: { onBack: () => void }) {
+function PokerDetailScreen({ entries, onBack }: { entries: PokerEntry[]; onBack: () => void }) {
   const [selectedReview, setSelectedReview] = useState<PokerReview | null>(null);
-  const total = pokerSessions.reduce((sum, session) => sum + session.amount, 0);
+  const pokerSessions = entries.filter((entry) => entry.entry_type === 'session');
+  const total = entries.reduce((sum, entry) => sum + entry.amount_cents, 0) / 100;
+
 
   return (
     <View style={styles.pokerScreen}>
@@ -544,7 +552,7 @@ function PokerDetailScreen({ onBack }: { onBack: () => void }) {
         <View style={styles.pokerSection}>
           <Text style={styles.pokerSectionTitle}>数据</Text>
           <View style={styles.pokerTableHeader}><Text style={[styles.pokerTableHead, styles.pokerDateColumn]}>日期</Text><Text style={[styles.pokerTableHead, styles.pokerVenueColumn]}>园区</Text><Text style={[styles.pokerTableHead, styles.pokerAmountColumn]}>盈亏（元）</Text></View>
-          {pokerSessions.map((session) => <View key={`${session.date}-${session.venue}`} style={styles.pokerTableRow}><Text style={[styles.pokerTableText, styles.pokerDateColumn]}>{session.date}</Text><Text style={[styles.pokerTableText, styles.pokerVenueColumn]}>{session.venue}</Text><PokerAmount amount={session.amount} style={[styles.pokerTableText, styles.pokerAmountColumn]} /></View>)}
+          {pokerSessions.map((session) => <View key={session.id} style={styles.pokerTableRow}><Text style={[styles.pokerTableText, styles.pokerDateColumn]}>{session.session_date?.slice(5).replace('-', '.') ?? '/'}</Text><Text style={[styles.pokerTableText, styles.pokerVenueColumn]}>{session.venue}</Text><PokerAmount amount={session.amount_cents / 100} style={[styles.pokerTableText, styles.pokerAmountColumn]} /></View>)}
         </View>
 
         <View style={styles.pokerSection}>
@@ -567,7 +575,7 @@ function PokerDetailScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-function JournalScreen({ financeStates, sessions }: { financeStates: MonthlyFinanceState[]; sessions: TennisSession[] }) {
+function JournalScreen({ financeStates, pokerEntries, sessions }: { financeStates: MonthlyFinanceState[]; pokerEntries: PokerEntry[]; sessions: TennisSession[] }) {
   const [isTennisOpen, setIsTennisOpen] = useState(false);
   const [isFinanceOpen, setIsFinanceOpen] = useState(false);
   const [isPokerOpen, setIsPokerOpen] = useState(false);
@@ -582,7 +590,7 @@ function JournalScreen({ financeStates, sessions }: { financeStates: MonthlyFina
   }, [isFinanceOpen, isPokerOpen]);
   if (isFinanceOpen) return <FinanceDetailScreen financeStates={financeStates} onBack={() => setIsFinanceOpen(false)} />;
   if (isTennisOpen) return <TennisDetailScreen onBack={() => setIsTennisOpen(false)} sessions={sessions} />;
-  if (isPokerOpen) return <PokerDetailScreen onBack={() => setIsPokerOpen(false)} />;
+  if (isPokerOpen) return <PokerDetailScreen entries={pokerEntries} onBack={() => setIsPokerOpen(false)} />;
 
   return (
     <ScrollView contentContainerStyle={styles.journalPage} showsVerticalScrollIndicator={false} style={styles.canvas}>
@@ -833,8 +841,13 @@ function MoonScreen({ financeStates, onFinanceUpdated, onSessionRecorded }: { fi
           financeState: compactFinanceState(financeStates, month),
           turns: priorMessages.slice(-8).map(({ role, text: turnText }) => ({ role, text: turnText })),
         });
-        if (response.kind === 'proposal') setPendingFinanceProposal(response.proposal);
-        const reply = response.kind === 'proposal' ? formatFinanceProposal(response.proposal) : response.reply;
+        const proposalError = response.kind === 'proposal'
+          ? validateFinanceProposalAgainstState(response.proposal, compactFinanceState(financeStates, response.proposal.month))
+          : null;
+        if (response.kind === 'proposal' && !proposalError) setPendingFinanceProposal(response.proposal);
+        const reply = response.kind === 'proposal'
+          ? (proposalError ? `${proposalError} 没有写入任何数据。` : formatFinanceProposal(response.proposal))
+          : response.reply;
         setConversationMessages((current) => [...current, { id: `assistant-${Date.now()}`, role: 'assistant', text: reply }]);
       } catch (error) {
         const detail = error instanceof Error ? error.message : '请稍后再试。';
@@ -960,6 +973,7 @@ export default function App() {
   const [isComplete, setIsComplete] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [tennisSessions, setTennisSessions] = useState<TennisSession[]>([]);
+  const [pokerEntries, setPokerEntries] = useState<PokerEntry[]>([]);
   const [financeStates, setFinanceStates] = useState<MonthlyFinanceState[]>([]);
 
   useEffect(() => {
@@ -981,11 +995,15 @@ export default function App() {
 
   useEffect(() => {
     tennisRepository.load().then(setTennisSessions).catch(() => undefined);
+    pokerRepository.load().then(setPokerEntries).catch(() => undefined);
     financeRepository.loadAll().then(setFinanceStates).catch(() => undefined);
   }, []);
 
   function updateFinanceState(next: MonthlyFinanceState) {
-    setFinanceStates((current) => [...current.filter((state) => state.month !== next.month), next]);
+    setFinanceStates((current) => [
+      ...current.filter((state) => state.month !== next.month).map((state) => ({ ...state, obligations: next.obligations })),
+      next,
+    ]);
   }
 
   async function completeHandoff() {
@@ -1035,7 +1053,7 @@ export default function App() {
             )}
           </Tab.Screen>
           <Tab.Screen name="Journal">
-            {() => <JournalScreen financeStates={financeStates} sessions={tennisSessions} />}
+            {() => <JournalScreen financeStates={financeStates} pokerEntries={pokerEntries} sessions={tennisSessions} />}
           </Tab.Screen>
           <Tab.Screen name="Moon">
             {() => <MoonScreen financeStates={financeStates} onFinanceUpdated={updateFinanceState} onSessionRecorded={(session) => setTennisSessions((current) => [...current.filter((item) => item.id !== session.id), session])} />}

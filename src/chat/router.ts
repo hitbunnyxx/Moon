@@ -5,7 +5,7 @@ export type MoonRoutingContext = {
   activeDomain: ActiveMoonDomain;
 };
 
-const FINANCE_INTENT = /(工资|薪资|发薪|到账|收入|生活费|预算|余额|还剩|专项|基金|车险|资金|财务)/;
+const FINANCE_INTENT = /(工资|薪资|发薪|到账|收入|生活费|预算|余额|还剩|专项|基金|资金|财务|贷款|还款|偿还|还了.{0,12}贷|保险|保费|养老金|物业费|车位费|订阅|缴费)/;
 const TENNIS_INTENT = /(网球|tennis)/i;
 
 export function routeMoonMessage(text: string, context: MoonRoutingContext): MoonDomain {

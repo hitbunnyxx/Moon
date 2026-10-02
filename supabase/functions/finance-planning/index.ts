@@ -10,6 +10,7 @@ const corsHeaders = {
 const allowedActionTypes = new Set([
   'set_salary', 'set_other_income', 'set_living_expense_reserved',
   'add_living_expense_checkpoint', 'upsert_fund_plan', 'set_fund_plan_status',
+  'create_obligation', 'set_obligation_execution',
 ]);
 
 function json(body: unknown, status = 200): Response {
@@ -46,7 +47,7 @@ function explicitSalaryProposal(message: string, month: string): JsonRecord | nu
 }
 function validAction(value: unknown, month: string): boolean {
   if (!isRecord(value) || !allowedActionTypes.has(String(value.type)) || value.month !== month) return false;
-  if (String(value.type).startsWith('set_') && value.type !== 'set_fund_plan_status') return validMoney(value.amount_cents);
+  if (['set_salary', 'set_other_income', 'set_living_expense_reserved'].includes(String(value.type))) return validMoney(value.amount_cents);
   if (value.type === 'add_living_expense_checkpoint') {
     return typeof value.date === 'string' && value.date.startsWith(`${month}-`) && validMoney(value.balance_cents);
   }
@@ -54,6 +55,16 @@ function validAction(value: unknown, month: string): boolean {
     return typeof value.title === 'string' && value.title.trim().length > 0 && validMoney(value.planned_cents)
       && ['planned', 'pending', 'executed'].includes(String(value.status))
       && (value.executed_cents === undefined || validMoney(value.executed_cents));
+  }
+  if (value.type === 'create_obligation') {
+    return typeof value.title === 'string' && value.title.trim().length > 0
+      && ['monthly', 'annual', 'recurring'].includes(String(value.cadence))
+      && (value.aliases === undefined || (Array.isArray(value.aliases) && value.aliases.every((alias) => typeof alias === 'string' && alias.trim().length > 0)));
+  }
+  if (value.type === 'set_obligation_execution') {
+    return typeof value.title === 'string' && value.title.trim().length > 0
+      && ['pending', 'completed'].includes(String(value.status))
+      && (value.amount_cents === undefined || validMoney(value.amount_cents));
   }
   return value.type === 'set_fund_plan_status' && typeof value.title === 'string' && value.title.trim().length > 0
     && ['planned', 'pending', 'executed'].includes(String(value.status))
@@ -71,9 +82,9 @@ function validateModelOutput(value: unknown): JsonRecord | null {
 }
 
 const systemPrompt = `You are Moon's narrowly scoped Finance planning parser. Respond in Chinese and output JSON only.
-Only handle the current salary-planning session: salary/income, living-expense reserve, named fund allocations, execution status, and living-expense balance checkpoints.
+Handle four Finance concepts: (1) salary/other income, (2) living-expense budget and balance checkpoints, (3) named allocations/goals, and (4) recurring or fixed obligations and their period executions.
 Never give investment advice, ROI judgments, transaction bookkeeping, memory claims, or cross-domain actions. Never claim data was saved.
-Use only these exact actions, with integer cents: set_salary, set_other_income, set_living_expense_reserved, add_living_expense_checkpoint, upsert_fund_plan, set_fund_plan_status.
+Use only these exact actions, with integer cents: set_salary, set_other_income, set_living_expense_reserved, add_living_expense_checkpoint, upsert_fund_plan, set_fund_plan_status, create_obligation, set_obligation_execution.
 Every action MUST include month and MUST exactly match one of these shapes:
 {"type":"set_salary","month":"YYYY-MM","amount_cents":3180000}
 {"type":"set_other_income","month":"YYYY-MM","amount_cents":10000}
@@ -81,8 +92,15 @@ Every action MUST include month and MUST exactly match one of these shapes:
 {"type":"add_living_expense_checkpoint","month":"YYYY-MM","date":"YYYY-MM-DD","balance_cents":500000}
 {"type":"upsert_fund_plan","month":"YYYY-MM","title":"车险","planned_cents":450000,"status":"planned"}
 {"type":"set_fund_plan_status","month":"YYYY-MM","title":"车险","status":"executed","executed_cents":450000}
+{"type":"create_obligation","month":"YYYY-MM","title":"车贷","aliases":["汽车贷款"],"cadence":"monthly"}
+{"type":"set_obligation_execution","month":"YYYY-MM","title":"车贷","status":"completed"}
 Do not use amount, salary, value, currency, or nested data fields. Convert yuan to cents exactly: 31800 yuan is 3180000 cents.
-If any amount, month, project identity, correction target, or conflicting fact is ambiguous, return {"kind":"clarification","reply":"a precise question"}. Never guess.
+An obligation execution may omit amount_cents when the amount is unknown. Do not ask for an amount merely because it is missing when the user clearly said the obligation was paid/completed.
+Use finance_state.obligations and finance_state.fund_plans as the authoritative object vocabulary. Resolve ordinary synonyms to one existing object (for example 车贷 and 汽车贷款), but when multiple candidates could match, return {"kind":"clarification","reply":"a precise question"}; never silently merge.
+If a completion refers to an existing obligation, propose set_obligation_execution only. If it refers to an existing allocation/goal, propose set_fund_plan_status only. Never create a duplicate object.
+If a clearly named recurring/fixed obligation does not exist, propose exactly two actions in order: create_obligation, then set_obligation_execution for the current period. The reply must explicitly say this will save a new fixed/recurring obligation and record this period completed, and must request confirmation. This proposal is the single create-on-confirm boundary; no write occurs before client confirmation.
+Examples of obligation categories include loans, insurance premiums, property/parking fees, pensions, and subscriptions. These are examples, not an exhaustive hardcoded name list.
+If any month, object identity, correction target, cadence, or conflicting fact is ambiguous, return {"kind":"clarification","reply":"a precise question"}. Never guess. Infer monthly for language such as 本月/每月 and annual for 今年/每年; otherwise clarify cadence before creating.
 The supplied current_month resolves phrases such as 本月/这个月, so a clear salary statement with an amount is sufficient and must not be clarified.
 When facts are sufficient, return {"kind":"proposal","reply":"a concise readable summary ending with 请回复“确认执行”后更新。","proposal":{"month":"YYYY-MM","actions":[...]}}.
 Every action must use the fixed fields defined by its name. Fund status is planned, pending, or executed. A correction to a singleton monthly fact must use set_*, never an additive entry.

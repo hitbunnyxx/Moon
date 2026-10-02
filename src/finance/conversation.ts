@@ -1,4 +1,4 @@
-import { validateFinanceAction } from './actions';
+import { applyFinanceActions, createEmptyFinanceMonth, validateFinanceAction } from './actions';
 import type { FinanceAction, MonthlyFinanceState } from './types';
 
 export type FinanceConversationTurn = { role: 'user' | 'assistant'; text: string };
@@ -16,6 +16,7 @@ type FunctionErrorResponse = {
 const ACTION_TYPES = new Set<FinanceAction['type']>([
   'set_salary', 'set_other_income', 'set_living_expense_reserved',
   'add_living_expense_checkpoint', 'upsert_fund_plan', 'set_fund_plan_status',
+  'create_obligation', 'set_obligation_execution',
 ]);
 
 export function isExplicitFinanceConfirmation(text: string): boolean {
@@ -36,6 +37,12 @@ function parseAction(value: unknown): FinanceAction | null {
   if ((value.type === 'upsert_fund_plan' || value.type === 'set_fund_plan_status')
     && (typeof value.title !== 'string' || typeof value.status !== 'string')) return null;
   if (value.type === 'upsert_fund_plan' && (typeof value.planned_cents !== 'number' || !Number.isSafeInteger(value.planned_cents))) return null;
+  if (value.type === 'create_obligation'
+    && (typeof value.title !== 'string' || typeof value.cadence !== 'string'
+      || (value.aliases !== undefined && (!Array.isArray(value.aliases) || value.aliases.some((alias) => typeof alias !== 'string'))))) return null;
+  if (value.type === 'set_obligation_execution'
+    && (typeof value.title !== 'string' || typeof value.status !== 'string'
+      || (value.amount_cents !== undefined && (typeof value.amount_cents !== 'number' || !Number.isSafeInteger(value.amount_cents))))) return null;
   const action = value as unknown as FinanceAction;
   return validateFinanceAction(action) ? null : action;
 }
@@ -54,7 +61,10 @@ export function parseFinancePlanningResponse(value: unknown): FinancePlanningRes
 }
 
 export function compactFinanceState(states: MonthlyFinanceState[], month: string): MonthlyFinanceState | null {
-  return states.find((state) => state.month === month) ?? null;
+  const current = states.find((state) => state.month === month);
+  if (current) return current;
+  const obligations = states.find((state) => state.obligations?.length)?.obligations ?? [];
+  return obligations.length ? { ...createEmptyFinanceMonth(month), obligations } : null;
 }
 
 export function currentLocalMonth(now = new Date()): string {
@@ -73,9 +83,20 @@ export function formatFinanceProposal(proposal: FinanceProposal): string {
     if (action.type === 'set_living_expense_reserved') return `生活费预留：${formatMoney(action.amount_cents)}`;
     if (action.type === 'add_living_expense_checkpoint') return `${action.date} 生活费余额：${formatMoney(action.balance_cents)}`;
     if (action.type === 'upsert_fund_plan') return `专项「${action.title}」：${formatMoney(action.planned_cents)} · ${statusLabels[action.status]}`;
-    return `专项「${action.title}」状态：${statusLabels[action.status]}${action.executed_cents === undefined ? '' : ` · 已执行 ${formatMoney(action.executed_cents)}`}`;
+    if (action.type === 'set_fund_plan_status') return `专项「${action.title}」状态：${statusLabels[action.status]}${action.executed_cents === undefined ? '' : ` · 已执行 ${formatMoney(action.executed_cents)}`}`;
+    if (action.type === 'create_obligation') return `新建固定财务责任「${action.title}」· ${action.cadence === 'monthly' ? '每月' : action.cadence === 'annual' ? '每年' : '周期性'}`;
+    return `固定财务责任「${action.title}」：${action.status === 'completed' ? '本期已完成' : '本期待处理'}${action.amount_cents === undefined ? ' · 金额未知' : ` · ${formatMoney(action.amount_cents)}`}`;
   });
   return `待更新 ${proposal.month}：\n${lines.map((line) => `• ${line}`).join('\n')}\n\n以上内容尚未写入。请回复“确认执行”后更新。`;
+}
+
+export function validateFinanceProposalAgainstState(proposal: FinanceProposal, state: MonthlyFinanceState | null): string | null {
+  try {
+    applyFinanceActions(state ?? createEmptyFinanceMonth(proposal.month), proposal.actions);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : '这份财务计划需要先澄清。';
+  }
 }
 
 function safeDiagnosticMessage(status: number, code?: string, upstreamStatus?: number): string {

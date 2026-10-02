@@ -42,3 +42,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Private environment files and personal import payloads
+.env.*
+!.env.example
+src/poker/oneOff*Import.ts

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyFinanceActions } from './actions';
-import { formatFinanceProposal, isExplicitFinanceConfirmation, normalizeFinancePlanningError, parseFinancePlanningResponse } from './conversation';
+import { formatFinanceProposal, isExplicitFinanceConfirmation, normalizeFinancePlanningError, parseFinancePlanningResponse, validateFinanceProposalAgainstState } from './conversation';
 
 test('only explicit confirmation phrases authorize a pending proposal', () => {
   assert.equal(isExplicitFinanceConfirmation('确认执行'), true);
@@ -22,6 +22,46 @@ test('finance planning response accepts only the controlled action vocabulary', 
   assert.equal(valid?.kind, 'proposal');
   assert.equal(valid?.kind === 'proposal' && valid.proposal.actions.length, 2);
   assert.equal(parseFinancePlanningResponse({ kind: 'proposal', reply: 'bad', proposal: { month: '2026-08', actions: [{ type: 'write_database', month: '2026-08' }] } }), null);
+});
+
+test('unknown obligation proposal is validated but remains non-mutating until confirmation', () => {
+  const parsed = parseFinancePlanningResponse({
+    kind: 'proposal',
+    reply: '将物业费保存为每月固定财务责任，并记录本月已完成。请回复“确认执行”后更新。',
+    proposal: { month: '2026-08', actions: [
+      { type: 'create_obligation', month: '2026-08', title: '物业费', cadence: 'monthly' },
+      { type: 'set_obligation_execution', month: '2026-08', title: '物业费', status: 'completed' },
+    ] },
+  });
+  assert.equal(parsed?.kind, 'proposal');
+  assert.equal(parsed?.kind === 'proposal' && parsed.proposal.actions.length, 2);
+});
+
+test('obligation completion accepts an unknown amount but rejects arbitrary fields', () => {
+  const valid = parseFinancePlanningResponse({
+    kind: 'proposal', reply: '记录完成。', proposal: { month: '2026-08', actions: [
+      { type: 'set_obligation_execution', month: '2026-08', title: '车贷', status: 'completed' },
+    ] },
+  });
+  assert.equal(valid?.kind, 'proposal');
+  assert.equal(parseFinancePlanningResponse({
+    kind: 'proposal', reply: 'bad', proposal: { month: '2026-08', actions: [
+      { type: 'set_obligation_execution', month: '2026-08', title: '车贷', status: 'paid', amount: 100 },
+    ] },
+  }), null);
+});
+
+test('proposal preflight turns an ambiguous object conflict into clarification before confirmation', () => {
+  const timestamp = new Date(2026, 7, 16, 12).toISOString();
+  const state = {
+    month: '2026-08', salary_cents: 0, other_income_cents: 0, living_expense_reserved_cents: 0,
+    checkpoints: [], obligation_executions: [], updated_at: timestamp,
+    fund_plans: [{ id: 'fund-1', title: '保险', planned_cents: 10000, executed_cents: 0, status: 'planned' as const, updated_at: timestamp }],
+    obligations: [{ id: 'obligation-1', title: '宠物保险', aliases: ['保险'], cadence: 'annual' as const, created_at: timestamp, updated_at: timestamp }],
+  };
+  assert.match(validateFinanceProposalAgainstState({ month: '2026-08', actions: [
+    { type: 'set_obligation_execution', month: '2026-08', title: '保险', status: 'completed' },
+  ] }, state) ?? '', /请先澄清/);
 });
 
 test('ambiguous model result can only be a non-mutating clarification', () => {

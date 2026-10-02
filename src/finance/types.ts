@@ -1,4 +1,6 @@
 export type FundPlanStatus = 'planned' | 'executed' | 'pending';
+export type ObligationCadence = 'monthly' | 'annual' | 'recurring';
+export type ObligationExecutionStatus = 'pending' | 'completed';
 
 export type LivingExpenseCheckpoint = {
   id: string;
@@ -16,6 +18,24 @@ export type FundPlanAllocation = {
   updated_at: string;
 };
 
+export type FinanceObligation = {
+  id: string;
+  title: string;
+  aliases: string[];
+  cadence: ObligationCadence;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ObligationExecution = {
+  id: string;
+  obligation_id: string;
+  status: ObligationExecutionStatus;
+  amount_cents?: number;
+  completed_at?: string;
+  updated_at: string;
+};
+
 export type MonthlyFinanceState = {
   month: string;
   salary_cents: number;
@@ -23,6 +43,8 @@ export type MonthlyFinanceState = {
   living_expense_reserved_cents: number;
   checkpoints: LivingExpenseCheckpoint[];
   fund_plans: FundPlanAllocation[];
+  obligations: FinanceObligation[];
+  obligation_executions: ObligationExecution[];
   updated_at: string;
 };
 
@@ -32,7 +54,9 @@ export type FinanceAction =
   | { type: 'set_living_expense_reserved'; month: string; amount_cents: number }
   | { type: 'add_living_expense_checkpoint'; month: string; date: string; balance_cents: number }
   | { type: 'upsert_fund_plan'; month: string; title: string; planned_cents: number; executed_cents?: number; status: FundPlanStatus }
-  | { type: 'set_fund_plan_status'; month: string; title: string; status: FundPlanStatus; executed_cents?: number };
+  | { type: 'set_fund_plan_status'; month: string; title: string; status: FundPlanStatus; executed_cents?: number }
+  | { type: 'create_obligation'; month: string; title: string; aliases?: string[]; cadence: ObligationCadence }
+  | { type: 'set_obligation_execution'; month: string; title: string; status: ObligationExecutionStatus; amount_cents?: number };
 
 export type FinanceViewModel = {
   month: string;
@@ -47,6 +71,7 @@ export type FinanceViewModel = {
   disposable_cents: number;
   checkpoints: LivingExpenseCheckpoint[];
   fund_plans: FundPlanAllocation[];
+  obligations: Array<FinanceObligation & { execution: ObligationExecution | null }>;
   execution: Record<FundPlanStatus, { amount_cents: number; percent: number }>;
   execution_percent: number;
 };

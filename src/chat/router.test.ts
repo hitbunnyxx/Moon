@@ -36,6 +36,12 @@ test('finance correction phrase routes to finance', () => {
   assert.equal(routeMoonMessage('等等，工资不是31800，是32000。', idle), 'finance');
 });
 
+test('generic obligation language routes to finance without per-name routing', () => {
+  for (const message of ['我还了本月车贷', '我交了今年宠物保险', '个人养老金已经买了', '物业费付掉了']) {
+    assert.equal(routeMoonMessage(message, idle), 'finance');
+  }
+});
+
 test('explicit tennis intent is not polluted by active finance context', () => {
   assert.equal(routeMoonMessage('今天打了2小时网球', { activeDomain: 'finance' }), 'tennis');
 });

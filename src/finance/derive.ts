@@ -24,6 +24,10 @@ export function deriveFinanceView(state: MonthlyFinanceState): FinanceViewModel 
     disposable_cents: totalIncome - state.living_expense_reserved_cents - plannedFunds,
     checkpoints,
     fund_plans: state.fund_plans,
+    obligations: (state.obligations ?? []).map((obligation) => ({
+      ...obligation,
+      execution: (state.obligation_executions ?? []).find((item) => item.obligation_id === obligation.id) ?? null,
+    })),
     execution: Object.fromEntries(STATUSES.map((status) => [status, { amount_cents: executionAmounts[status], percent: percent(executionAmounts[status], plannedFunds) }])) as FinanceViewModel['execution'],
     execution_percent: percent(executedCents, plannedFunds),
   };
