@@ -1,3 +1,4 @@
+import { createAssetRepository } from './assets';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { applyFinanceAction, applyFinanceActions, createEmptyFinanceMonth } from './actions';
 import { migrateFinanceV1, normalizeStoredFinanceMonth, type FinanceStoreV2 } from './migration';
@@ -37,6 +38,7 @@ function currentFor(store: FinanceStoreV2, month: string): MonthlyFinanceState {
 }
 
 export const financeRepository = {
+  ...createAssetRepository(AsyncStorage),
   async loadAll(): Promise<MonthlyFinanceState[]> {
     return attachObligations(await readStore());
   },

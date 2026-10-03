@@ -12,6 +12,7 @@ import {
   ImageBackground,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -35,9 +36,10 @@ import {
   type FinanceProposal,
   validateFinanceProposalAgainstState,
 } from './src/finance/conversation';
-import { deriveFinanceView } from './src/finance/derive';
+import { deriveAssetView, deriveFinanceView } from './src/finance/derive';
+import { parseAssetSnapshotLink } from './src/finance/assets';
 import { financeRepository } from './src/finance/repository';
-import type { FinanceViewModel, MonthlyFinanceState } from './src/finance/types';
+import type { AssetSnapshot, FinanceViewModel, MonthlyFinanceState } from './src/finance/types';
 import { pokerRepository } from './src/poker/repository';
 import type { PokerEntry } from './src/poker/types';
 import { aggregateMinutesByDate, heatLevelForMinutes, recordTennisSession } from './src/tennis/actions';
@@ -385,7 +387,8 @@ function FinanceDonut({ percent }: { percent: number }) {
   );
 }
 
-function FinanceDetailScreen({ financeStates, onBack }: { financeStates: MonthlyFinanceState[]; onBack: () => void }) {
+function FinanceDetailScreen({ financeStates, assetSnapshots, assetError, onBack }: { financeStates: MonthlyFinanceState[]; assetSnapshots: AssetSnapshot[]; assetError: string | null; onBack: () => void }) {
+  const assets = deriveAssetView(assetSnapshots);
   const { width } = useWindowDimensions();
   const isCompactFinance = width <= 412;
   const financeFundCardWidth = Math.max(76, (width - 64) / 3.5 - 6);
@@ -394,7 +397,8 @@ function FinanceDetailScreen({ financeStates, onBack }: { financeStates: Monthly
   const [selectedMonth, setSelectedMonth] = useState(now.getMonth());
   const [isMonthMenuOpen, setIsMonthMenuOpen] = useState(false);
   const selectedKey = `${now.getFullYear()}-${String(selectedMonth + 1).padStart(2, '0')}`;
-  const finance = deriveFinanceView(financeStates.find((state) => state.month === selectedKey) ?? createEmptyFinanceMonth(selectedKey));
+  const recordedMonth = financeStates.find((state) => state.month === selectedKey);
+  const finance = deriveFinanceView(recordedMonth ?? createEmptyFinanceMonth(selectedKey));
   const incomeRows = [['本月工资', finance.salary_cents], ['其他收入', finance.other_income_cents], ['已规划资金', finance.planned_funds_cents], ['生活费预留', finance.living_expense_reserved_cents], ['生活费剩余', finance.living_expense_balance_cents]] as const;
   const statusRows = [
     ['#C83B3B', '已执行', finance.execution.executed],
@@ -434,9 +438,27 @@ function FinanceDetailScreen({ financeStates, onBack }: { financeStates: Monthly
         )}
       </View>
 
+      {assetError && <Text accessibilityRole="alert" style={styles.financeAvailableNote}>{assetError}</Text>}
+      {assets && (
+        <View style={styles.financeSnapshotCard}>
+          <TapeSticker style={styles.financeSnapshotTape} variant="check" />
+          <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>最新资产快照</Text></View>
+          <Text style={styles.financeBudgetText}>截至 {assets.snapshot_date} · 独立于月度收支</Text>
+          <Text style={styles.financeEyebrow}>账面总资产</Text>
+          <Text style={styles.financeBalance}>{formatMoney(assets.total_assets_cents)}</Text>
+          <View style={styles.financeSnapshotDivider} />
+          {assets.composition.map((item) => <View key={item.label} style={styles.financeIncomeRow}><Text style={styles.financeIncomeLabel}>{item.label}</Text><Text style={styles.financeIncomeValue}>{formatMoney(item.amount_cents)}</Text></View>)}
+          <View style={styles.financeSnapshotDivider} />
+          {assets.funds.map((fund) => <View key={fund.code} style={styles.financeIncomeRow}><Text style={styles.financeIncomeLabel}>基金 {fund.code}</Text><Text style={styles.financeIncomeValue}>{formatMoney(fund.amount_cents)}</Text></View>)}
+          <Text style={styles.financeAvailableNote}>{assets.allocation_note}</Text>
+          <Text style={styles.financeBudgetText}>专项金额未知 · 可自由支配现金未确定</Text>
+        </View>
+      )}
+
       <View style={styles.financeSnapshotCard}>
         <TapeSticker style={styles.financeSnapshotTape} variant="check" />
         <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>本月资金快照</Text></View>
+        {recordedMonth ? <>
         <View style={styles.financeBalanceRow}>
           <View style={styles.financeBalanceColumn}><Text style={styles.financeEyebrow}>生活费剩余</Text><View style={styles.financeAmountRow}><Text style={styles.financeBalance}>{formatMoney(finance.living_expense_balance_cents)}</Text></View><Text style={styles.financeBudgetText}>预算 {formatMoney(finance.living_expense_reserved_cents)}</Text><View style={styles.financeBudgetRow}><View style={styles.financeProgressTrack}><View style={[styles.financeProgressFill, { width: `${Math.min(100, finance.living_expense_remaining_percent)}%` }]} /></View><Text style={styles.financeProgressText}>{finance.living_expense_remaining_percent}%</Text></View></View>
           <View style={styles.financeBalanceDivider} />
@@ -450,37 +472,38 @@ function FinanceDetailScreen({ financeStates, onBack }: { financeStates: Monthly
           <View style={styles.financeMiniDivider} />
           <View style={styles.financeMiniStat}><Text style={styles.financeMiniLabel}>专项计划</Text><Text style={styles.financeMiniValue}>{formatMoney(finance.planned_funds_cents)}</Text></View>
         </View>
+        </> : <Text style={styles.financeBudgetText}>尚未记录 · 请先记录本月收入、生活费预算和余额。资产余额不计入月度收支。</Text>}
       </View>
 
       <View style={[styles.financeSplitRow, isCompactFinance && styles.financeSplitRowCompact]}>
         <View style={[styles.financeHalfCard, isCompactFinance && styles.financeHalfCardCompact]}>
           <TapeSticker style={styles.financeIncomeTape} variant="beige" />
           <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>本月收支快照</Text></View>
-          {incomeRows.map(([label, value], index) => <View key={label} style={styles.financeIncomeRow}><Text style={styles.financeIncomeLabel}>{label}</Text><Text style={[styles.financeIncomeValue, index === 4 && styles.financeIncomeValueGreen]}>{formatMoney(value)}</Text></View>)}
+          {recordedMonth ? incomeRows.map(([label, value], index) => <View key={label} style={styles.financeIncomeRow}><Text style={styles.financeIncomeLabel}>{label}</Text><Text style={[styles.financeIncomeValue, index === 4 && styles.financeIncomeValueGreen]}>{formatMoney(value)}</Text></View>) : <Text style={styles.financeBudgetText}>尚未记录本月收支</Text>}
         </View>
         <View style={[styles.financeHalfCard, isCompactFinance && styles.financeHalfCardCompact]}>
           <TapeSticker style={styles.financeDirectionTape} variant="pink" />
           <View style={styles.financeCardHeadingLeft}><Text style={styles.financeCardTitle}>资金去向</Text></View>
-          <View style={styles.financeDirectionBody}><View style={styles.financeDirectionDonut}><View style={styles.financeDirectionInner}><Text style={styles.financeDirectionAmount}>{formatMoney(finance.total_income_cents)}</Text><Text style={styles.financeDirectionLabel}>总收入</Text></View></View><View style={styles.financeDirectionLegend}>{directionRows.map(([color,label,value]) => <View key={label} style={styles.financeDirectionRow}><View style={[styles.financeDirectionDot,{backgroundColor:color}]} /><Text style={styles.financeDirectionName}>{label}</Text><Text style={styles.financeDirectionPercent}>{finance.total_income_cents ? Math.round(value / finance.total_income_cents * 100) : 0}%</Text></View>)}</View></View>
+          {recordedMonth ? (<View style={styles.financeDirectionBody}><View style={styles.financeDirectionDonut}><View style={styles.financeDirectionInner}><Text style={styles.financeDirectionAmount}>{formatMoney(finance.total_income_cents)}</Text><Text style={styles.financeDirectionLabel}>总收入</Text></View></View><View style={styles.financeDirectionLegend}>{directionRows.map(([color,label,value]) => <View key={label} style={styles.financeDirectionRow}><View style={[styles.financeDirectionDot,{backgroundColor:color}]} /><Text style={styles.financeDirectionName}>{label}</Text><Text style={styles.financeDirectionPercent}>{finance.total_income_cents ? Math.round(value / finance.total_income_cents * 100) : 0}%</Text></View>)}</View></View>) : <Text style={styles.financeBudgetText}>尚未记录本月资金分配</Text>}
         </View>
       </View>
 
       <View style={styles.financePaperCard}>
         <View style={styles.financeCardHeading}><Text style={styles.financeCardTitle}>生活费使用趋势</Text><View style={styles.financeTrendLegend}><Text style={styles.financeTrendBudget}>− −  预算</Text><Text style={styles.financeTrendActual}>━━  实际</Text></View></View>
-        <FinanceTrendChart finance={finance} />
+        {finance.checkpoints.length > 0 ? <FinanceTrendChart finance={finance} /> : <Text style={styles.financeBudgetText}>尚未记录 · 记录不同日期的生活费余额后，这里会显示变化趋势。</Text>}
       </View>
 
       <View style={styles.financeBottomRow}>
       <View style={styles.financePlanCard}>
         <View style={styles.financeRibbon}><Text style={styles.financeRibbonText}>资金计划执行进度</Text></View>
-        <View style={styles.financePlanBody}>
+        {finance.fund_plans.length > 0 ? (<View style={styles.financePlanBody}>
           <FinanceDonut percent={finance.execution_percent} />
           <View style={styles.financeLegend}>
             {statusRows.map(([color, label, value]) => (
               <View key={label} style={styles.financeLegendRow}><View style={[styles.financeLegendDot, { backgroundColor: color }]} /><Text style={styles.financeLegendLabel}>{label}</Text><Text style={styles.financeLegendValue}>{formatMoney(value.amount_cents)}  {value.percent}%</Text></View>
             ))}
           </View>
-        </View>
+        </View>) : <Text style={styles.financeBudgetText}>尚未记录资金计划</Text>}
       </View>
       <View style={styles.financeProjectsCard}>
       <View style={styles.financeProjectsHeading}><Text style={styles.financeCardTitle}>专项资金与固定责任</Text></View>
@@ -575,7 +598,7 @@ function PokerDetailScreen({ entries, onBack }: { entries: PokerEntry[]; onBack:
   );
 }
 
-function JournalScreen({ financeStates, pokerEntries, sessions }: { financeStates: MonthlyFinanceState[]; pokerEntries: PokerEntry[]; sessions: TennisSession[] }) {
+function JournalScreen({ financeStates, assetSnapshots, assetError, pokerEntries, sessions }: { financeStates: MonthlyFinanceState[]; assetSnapshots: AssetSnapshot[]; assetError: string | null; pokerEntries: PokerEntry[]; sessions: TennisSession[] }) {
   const [isTennisOpen, setIsTennisOpen] = useState(false);
   const [isFinanceOpen, setIsFinanceOpen] = useState(false);
   const [isPokerOpen, setIsPokerOpen] = useState(false);
@@ -588,7 +611,7 @@ function JournalScreen({ financeStates, pokerEntries, sessions }: { financeState
     });
     return () => subscription.remove();
   }, [isFinanceOpen, isPokerOpen]);
-  if (isFinanceOpen) return <FinanceDetailScreen financeStates={financeStates} onBack={() => setIsFinanceOpen(false)} />;
+  if (isFinanceOpen) return <FinanceDetailScreen financeStates={financeStates} assetSnapshots={assetSnapshots} assetError={assetError} onBack={() => setIsFinanceOpen(false)} />;
   if (isTennisOpen) return <TennisDetailScreen onBack={() => setIsTennisOpen(false)} sessions={sessions} />;
   if (isPokerOpen) return <PokerDetailScreen entries={pokerEntries} onBack={() => setIsPokerOpen(false)} />;
 
@@ -975,6 +998,8 @@ export default function App() {
   const [tennisSessions, setTennisSessions] = useState<TennisSession[]>([]);
   const [pokerEntries, setPokerEntries] = useState<PokerEntry[]>([]);
   const [financeStates, setFinanceStates] = useState<MonthlyFinanceState[]>([]);
+  const [assetSnapshots, setAssetSnapshots] = useState<AssetSnapshot[]>([]);
+  const [assetError, setAssetError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -997,6 +1022,44 @@ export default function App() {
     tennisRepository.load().then(setTennisSessions).catch(() => undefined);
     pokerRepository.load().then(setPokerEntries).catch(() => undefined);
     financeRepository.loadAll().then(setFinanceStates).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let confirming = false;
+    async function handleAssetLink(url: string | null) {
+      try {
+        const input = parseAssetSnapshotLink(url);
+        if (!input || confirming) return;
+        const preview = deriveAssetView([{ ...input, recorded_at: new Date().toISOString() }])!;
+        confirming = true;
+        Alert.alert('导入资产快照', `${input.snapshot_date}\n账面总资产 ${formatMoney(preview.total_assets_cents)}\n银行卡含专项资金，未拆分。专项金额和可自由支配现金保持未知。`, [
+          { text: '取消', style: 'cancel', onPress: () => { confirming = false; } },
+          { text: '导入', onPress: async () => {
+            try {
+              const snapshots = await financeRepository.importAssetSnapshot(input);
+              if (active) { setAssetSnapshots(snapshots); setAssetError(null); }
+              Alert.alert('资产快照已保存', '可在 Journal → 财务查看。相同快照不会重复写入，已有历史记录保留。');
+            } catch {
+              if (active) setAssetError('资产快照导入失败，已有记录已保留。');
+              Alert.alert('未能导入', '请检查快照内容或存储状态后重试。已有记录已保留。');
+            } finally { confirming = false; }
+          } },
+        ], { cancelable: false });
+      } catch {
+        Alert.alert('快照无效', '未写入数据，请检查导入内容。');
+      }
+    }
+    const loaded = financeRepository.loadAssetSnapshots().then((snapshots) => {
+      if (active) setAssetSnapshots(snapshots);
+    }).catch(() => { if (active) setAssetError('资产快照未能读取，已有记录已保留。'); });
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      void loaded.then(() => { if (active) void handleAssetLink(url); });
+    });
+    void loaded.then(() => Linking.getInitialURL()).then((url) => {
+      if (active) void handleAssetLink(url);
+    }).catch(() => undefined);
+    return () => { active = false; subscription.remove(); };
   }, []);
 
   function updateFinanceState(next: MonthlyFinanceState) {
@@ -1053,7 +1116,7 @@ export default function App() {
             )}
           </Tab.Screen>
           <Tab.Screen name="Journal">
-            {() => <JournalScreen financeStates={financeStates} pokerEntries={pokerEntries} sessions={tennisSessions} />}
+            {() => <JournalScreen financeStates={financeStates} assetSnapshots={assetSnapshots} assetError={assetError} pokerEntries={pokerEntries} sessions={tennisSessions} />}
           </Tab.Screen>
           <Tab.Screen name="Moon">
             {() => <MoonScreen financeStates={financeStates} onFinanceUpdated={updateFinanceState} onSessionRecorded={(session) => setTennisSessions((current) => [...current.filter((item) => item.id !== session.id), session])} />}

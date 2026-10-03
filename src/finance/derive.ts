@@ -1,3 +1,25 @@
+import type { AssetSnapshot } from './types';
+export function deriveAssetView(snapshots: AssetSnapshot[]) {
+  const latest = [...snapshots].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date) || a.recorded_at.localeCompare(b.recorded_at)).at(-1);
+  if (!latest) return null;
+  const fundsTotal = latest.funds.reduce((sum, fund) => sum + fund.amount_cents, 0);
+  const composition = [
+    { label: '基金合计', amount_cents: fundsTotal },
+    { label: '银行黄金', amount_cents: latest.bank_gold_cents },
+    { label: '银行卡余额', amount_cents: latest.bank_card_balance_cents },
+    { label: '其他零钱 / 余额', amount_cents: latest.other_balances_cents },
+    { label: '定期存款', amount_cents: latest.fixed_term_deposit_cents },
+  ];
+  return {
+    snapshot_date: latest.snapshot_date, funds: latest.funds, funds_total_cents: fundsTotal,
+    total_assets_cents: composition.reduce((sum, item) => sum + item.amount_cents, 0), composition,
+    bank_card_allocation_status: latest.bank_card_allocation_status,
+    earmarked_amount_cents: latest.earmarked_amount_cents,
+    spendable_cash_cents: null,
+    allocation_note: '银行卡含专项资金，未拆分',
+  };
+}
+
 import type { FinanceViewModel, FundPlanStatus, MonthlyFinanceState } from './types';
 
 const STATUSES: FundPlanStatus[] = ['executed', 'pending', 'planned'];

@@ -1,3 +1,18 @@
+export type AssetSnapshotInput = {
+  id: string;
+  snapshot_date: string;
+  currency: 'CNY';
+  funds: { code: string; amount_cents: number }[];
+  bank_gold_cents: number;
+  bank_card_balance_cents: number;
+  other_balances_cents: number;
+  fixed_term_deposit_cents: number;
+  bank_card_allocation_status: 'mixed';
+  earmarked_amount_cents: null;
+};
+
+export type AssetSnapshot = AssetSnapshotInput & { recorded_at: string };
+
 export type FundPlanStatus = 'planned' | 'executed' | 'pending';
 export type ObligationCadence = 'monthly' | 'annual' | 'recurring';
 export type ObligationExecutionStatus = 'pending' | 'completed';
